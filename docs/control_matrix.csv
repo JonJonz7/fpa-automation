@@ -1,0 +1,11 @@
+control_id,objective,type,frequency,owner,severity,route
+C01,Every journal balances,detective,each run,Controller,high,Accounting corrects the journal
+C02,GL gross charges tie to billing system by clinic and month,detective,each run,Revenue Cycle Director,high,Accounting posts the missing batch
+C03,Payroll register ties to GL payroll,detective,each run,HR and Payroll,high,Payroll and Accounting reconcile
+C04,Late journals flagged; forecast re-versioned,detective,each run,Controller,medium,FP&A re-runs the forecast as a new version
+C05,Intercompany nets to zero monthly,detective,each run,Controller,high,Accounting books the true-up
+C06,Mapping changes effective-dated with restatement shown,detective,each run,Controller,medium,Controller approves restatement
+C09,Duplicate bills and unverified bank changes routed,detective,each run,Treasury,high,AP holds; Treasury verifies by callback
+G01,Forecast approved by someone other than its creator,preventive,each version,FP&A Manager,high,Approval refused and logged
+G02,Payroll names and bank fields masked by role before export,preventive,each export,Controller,high,Masked at source
+G03,Audit log hash chain verifies,detective,on demand,Controller,high,Investigate the first broken row

@@ -1,0 +1,9 @@
+# Gaps (honest list)
+
+1. **Synthetic answer key.** The same author wrote the planted problems and the controls. Real books will hold problems nobody planted. The first real close needs a person to review every exception and every non-exception tie-out.
+2. **Spring forecast bias.** With a March cutoff the forecast over-forecast April to June by 8.5%. The trailing three months were flu season, and the budget understated how strong that season would be. A same-month-last-year ratio needs two years of history, and only one exists here.
+3. **Next year's seasonality.** Months after June 2026 reuse the FY2026 budget's seasonality. The output labels this as an ASSUMPTION.
+4. **Cash timing.** Payer lag buckets are assumed to pay at their midpoint. There is no debt service, no capital spending and no owner distributions.
+5. **Missing controls.** No bank reconciliation control; the reconciliation engine's deposit run covers bank vs. 835 payments only. No fixed-asset roll-forward. No accrual review beyond the late-journal flag.
+6. **One source system.** The adapters cover the QuickBooks Online report export only. NetSuite and Xero exports need their own adapters. The staging contract stays the same.
+7. **Unmeasured time saved.** No person has timed a manual close against this one, so no time-saved figure is claimed.

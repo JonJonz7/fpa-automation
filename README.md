@@ -1,0 +1,49 @@
+# FP&A automation for a multi-clinic group
+
+A month-end FP&A cycle for a fictional urgent-care group: four clinic entities plus a management company, 20 clinics, fiscal year July to June. It loads messy source exports, ties them out, explains the budget variance, versions the forecast, projects 13 weeks of cash and writes commentary. Every number in that commentary is checked against the computed facts. A person still approves the forecast and decides every fix.
+
+It reads the output contract of the companion [reconciliation engine](../recon-engine). That gives it two things the general ledger does not have: what payers actually denied, underpaid and left unpaid, and how many days each payer takes to pay.
+
+## What one run does (`make demo`, about 6 seconds on an Intel Mac with 8 GB of RAM)
+
+| Step | Input | Output |
+|---|---|---|
+| Load | 5 QuickBooks Online General Ledger exports (title rows, account section rows, "Total for" rows, `$1,234.56` amounts); payroll register, AP bills, vendors, billing-system charges and visits, budget, chart-of-accounts mapping; the reconciliation contract | Append-only raw tables with a SHA-256 manifest. The same file loaded twice changes nothing. |
+| Model | SQL in `sql/` (staging, then intermediate, then marts) | Trial balance, P&L by entity and clinic, budget vs. actual, month-over-month flux, KPIs, payer leakage |
+| Controls | 7 detective controls | An exception queue with owner, severity, evidence and route |
+| Bridge | Budget drivers and actual payer visits | Budget to actual net revenue: volume, payer mix, rate and other. It ties to the cent. |
+| Forecast | Drivers from trailing actuals | Immutable versions, scenarios, a 5x5 sensitivity table and accuracy (WAPE, MAE, bias) |
+| Cash | The payment-lag contract, open AP, payroll calendar | 13-week cash forecast |
+| Commentary | The facts above | Templated sentences. A number guard drops any sentence containing a figure that is not in the facts. |
+| Pack | All of the above | `out/management_pack_2026-06.xlsx`. Variances are live formulas. A Sources sheet carries file hashes. Bank fields are masked by role. |
+
+## Results on the synthetic company (33,118 GL rows, FY2026)
+
+- All 7 planted problems were found, with nothing raised that was not planted:
+  - a missing charge batch;
+  - an intercompany difference;
+  - a duplicate bill;
+  - an unbalanced import;
+  - a journal entered after close;
+  - an unverified vendor bank change;
+  - a retroactive mapping change.
+- The answer key was written by the same author as the generator, so this shows the controls work as designed. It does not show they would catch problems nobody thought to plant.
+- Net revenue was $26.06M against a $23.65M budget. Volume explains $1.40M of the gap and rate and other $1.02M.
+- The reconciliation engine measured $1.51M of leakage against a $1.66M flat 6% reserve. That is a reserve question for the Controller, with numbers behind it.
+- Forecast accuracy:
+  - The December forecast was off 4.5% (WAPE) on net revenue over six months.
+  - The March forecast was off 8.5%: it carried the flu-season run-rate into spring. See [GAPS.md](GAPS.md).
+- The March rent accrual was entered after close. Re-running March creates version 2; version 1 stays as it was.
+
+## Commands
+
+```
+make data     # generate the company's books (needs the reconciliation engine's healthcare data)
+make close    # full cycle and Excel pack
+make test     # 20 tests
+make demo     # clean, generate, close; self-approval refused; second-person approval; audit-chain check
+```
+
+The design is in [docs/](docs/). Start with [docs/WORKFLOWS.md](docs/WORKFLOWS.md).
+
+All data is synthetic. No language model is called at any point.

@@ -179,6 +179,15 @@ def main():
             post(ent, me, "Journal Entry", f"RSV-{clinic:02d}-{m:%Y%m}", "", [("4150", clinic, reserve, ZERO), ("1150", clinic, ZERO, reserve)],
                  "Denial reserve at 6% of expected")
             net_rev[(clinic, m)] = g - contractual - reserve
+    opening = {"NORTH": "1000000", "SOUTH": "1000000", "EAST": "800000", "WEST": "500000", "MGMT": "600000"}
+    for ent, amt in opening.items():
+        post(ent, START, "Journal Entry", f"OB-{ent}", "", [("1000", None, Decimal(amt), ZERO), ("3000", None, ZERO, Decimal(amt))],
+             "Opening balance")
+    for (clinic, m), exp in sorted(expected.items()):
+        pc = q(exp * Decimal("0.15"))                  # copays, deductibles, and self-pay collected at the front desk
+        for day, part in ((15, q(pc / 2)), (month_end(m).day, pc - q(pc / 2))):
+            post(entity_of(clinic), m.replace(day=day), "Deposit", f"PT-{clinic:02d}-{m:%Y%m}{day:02d}", "Patient payments",
+                 [("1000", None, part, ZERO), ("1100", clinic, ZERO, part)], "Front-desk collections")
     for (ent, d, trn), amt in sorted(receipts.items()):
         if amt > 0:
             post(ent, d, "Deposit", trn, "Insurance payments", [("1000", None, amt, ZERO), ("1100", None, ZERO, amt)], "835 EFT")
@@ -224,7 +233,7 @@ def main():
                ("V150", "Localreach Marketing", "6400"), ("V160", "Guardian Mutual Liability", "6500"),
                ("V170", "Hartwell Properties", "6000"), ("V180", "Keane & Lowe CPAs", "6800")]
     vendor_rows = [{"vendor_id": v, "name": n, "default_account": acct, "bank_account": f"{rng.randrange(10**9, 10**10)}",
-                    "routing": "061000104", "terms_days": "30"} for v, n, acct in vendors]
+                    "routing": "000000000", "terms_days": "30"} for v, n, acct in vendors]
     bills, bno = [], 50000
     rent = {c: Decimal(rng.randrange(11, 17)) * 1000 for c in clinics}
 
@@ -267,9 +276,17 @@ def main():
             post(ent, me, "Journal Entry", f"DEP-{clinic:02d}-{m:%Y%m}", "", [("6600", clinic, Decimal("2000.00"), ZERO), ("1590", clinic, ZERO, Decimal("2000.00"))], "Depreciation")
             fee = q(net_rev[(clinic, m)] * Decimal("0.06"))
             post(ent, me, "Journal Entry", f"MGF-{clinic:02d}-{m:%Y%m}", "UCG Management Co", [("6700", clinic, fee, ZERO), ("2900", clinic, ZERO, fee)], "Management fee 6%")
-        # management company side of the fee, by entity
+        # management company side of the fee, by entity, and cash settlement of last month's fee
         for ent in ("NORTH", "SOUTH", "EAST", "WEST"):
             fee = sum((q(net_rev[(c, m)] * Decimal("0.06")) for c in ENTITIES[ent][1]), ZERO)
+            if m > START:
+                pm = (m - dt.timedelta(days=1)).replace(day=1)
+                paid = sum((q(net_rev[(c, pm)] * Decimal("0.06")) for c in ENTITIES[ent][1]), ZERO)
+                d10 = m.replace(day=10)
+                post(ent, d10, "Transfer", f"ICS-{ent}-{m:%Y%m}", "UCG Management Co", [("2900", None, paid, ZERO), ("1000", None, ZERO, paid)],
+                     "Settle management fee")
+                post("MGMT", d10, "Transfer", f"ICS-{ent}-{m:%Y%m}", ENTITIES[ent][0], [("1000", None, paid, ZERO), ("1900", None, ZERO, paid)],
+                     "Management fee received")
             if (ent, m) == ("SOUTH", dt.date(2026, 2, 1)):
                 key["injected"].append({"id": "intercompany_mismatch", "control": "C05", "entity": "MGMT", "period": "2026-02",
                                         "amount": "5000.00", "what": "Management Co booked South's February fee $5,000 short"})

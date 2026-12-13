@@ -1,0 +1,20 @@
+# Edge cases and controls
+
+| Control | Catches | Evidence written | Never does |
+|---|---|---|---|
+| C01 | Journal whose debits differ from its credits (the import added $100) | Source file and line of every row | Fix the journal |
+| C02 | GL gross charges differ from the billing system for a clinic-month | Billing days with no GL batch | Post the batch |
+| C03 | Payroll register differs from GL payroll for an entity-month | Both totals | Adjust payroll |
+| C04 | Journal created more than 8 days after the period it is dated in | Create date vs. transaction date | Reopen the period; it makes a new forecast version instead |
+| C05 | Management fee receivable differs from the affiliates' payables | Both sides by month | Book the true-up |
+| C06 | Mapping version change moves amounts between P&L lines | Restated amount per line | Choose the mapping (the Controller approves) |
+| C09 | Duplicate bill; vendor bank account changed without callback | Bill dates; who changed it | Block a payment (AP and Treasury hold it) |
+
+Other edge cases the build handles:
+
+- **Report-format exports.** A section that does not match its "Total for" row is reported as a warning. It is not silently accepted.
+- **Re-exports.** Loads are append-only, staging reads the newest load, and identical bytes are skipped.
+- **Intercompany.** The management fee is eliminated in consolidated views. Monthly cash settlement is booked on both sides.
+- **Months with three paydays.** Payroll is forecast per pay run, not per month.
+- **Quarterly insurance premiums.** Insurance is forecast from a trailing 12-month average, not a 3-month one.
+- **MAPE is not used.** It blows up when an actual is near zero.
