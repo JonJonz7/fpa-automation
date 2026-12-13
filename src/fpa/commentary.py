@@ -84,9 +84,12 @@ def _sentences(bridge: dict, kpi: dict, cash: dict, acc: dict, top_lines: list, 
                 "dir": "over-forecast" if bias > 0 else "under-forecast"},
                {"m": a["Net Revenue"]["months"], "w": a["Net Revenue"]["wape"], "b": a["Net Revenue"]["bias"], "n": name})
     end = cash["weeks"][-1]["closing"]
-    yield ("Thirteen-week cash: {o} today, {e} at week 13, lowest week-end balance {lo} (week of {wk}).",
+    yield ("Thirteen-week cash: {o} in the bank today, {e} at week 13, lowest week-end balance {lo} (week of {wk}).",
            {"o": money(cash["opening_cash"]), "e": money(end), "lo": money(cash["minimum_closing"]), "wk": cash["minimum_week"]},
            {"o": cash["opening_cash"], "e": end, "lo": cash["minimum_closing"], "wk": cash["minimum_week"], "weeks": 13})
+    held = cash.get("opening_bridge", {}).get("deposits_not_counted", 0)
+    if held:
+        yield ("The forecast leaves out {h} of booked deposits the bank never received.", {"h": money(held)}, {"h": held})
     bank = [e for e in exc if e["control_id"] == "C07"]
     if bank:
         yield ("Bank reconciliations tie at every month end with {n} items needing action, totaling {t}.",

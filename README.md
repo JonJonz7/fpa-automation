@@ -13,7 +13,7 @@ It reads the output contract of the companion [reconciliation engine](../recon-e
 | Controls | 7 detective controls | An exception queue with owner, severity, evidence and route |
 | Bridge | Budget drivers and actual payer visits | Budget to actual net revenue: volume, payer mix, rate and other. It ties to the cent. |
 | Forecast | Drivers from trailing actuals | Immutable versions, scenarios, a 5x5 sensitivity table and accuracy (WAPE, MAE, bias) |
-| Cash | The payment-lag contract, open AP, payroll calendar | 13-week cash forecast |
+| Cash | Reconciled bank balance, the payment-lag contract, open AP, payroll calendar | 13-week cash forecast that opens on money actually in the bank, with a bank-to-book bridge |
 | Commentary | The facts above | Templated sentences. A number guard drops any sentence containing a figure that is not in the facts. |
 | Bank rec | 5 bank statement exports (5,552 lines) | Every entity and month end proved to zero; items needing action routed |
 | Pack | All of the above | `out/management_pack_2026-06.xlsx`. Variances are live formulas. A Sources sheet carries file hashes. Bank fields are masked by role. |
@@ -42,7 +42,7 @@ It reads the output contract of the companion [reconciliation engine](../recon-e
 ```
 make data     # generate the company's books (needs the reconciliation engine's healthcare data)
 make close    # full cycle and Excel pack
-make test     # 27 tests
+make test     # 28 tests
 make demo     # clean, generate, close; self-approval refused; second-person approval; audit-chain check
 ```
 

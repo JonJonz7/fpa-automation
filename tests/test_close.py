@@ -157,3 +157,17 @@ def test_bank_rec_proof_catches_a_broken_statement(closed, cfg):
     finally:
         con.execute("DELETE FROM stg.bank")
         con.execute("INSERT INTO stg.bank SELECT * FROM bank_backup")
+
+
+def test_cash_opens_on_the_bank_balance_and_bridges_to_book(closed):
+    con, r = closed
+    c = r["cash"]
+    bank = con.execute("""SELECT sum(last_bal) FROM (SELECT entity, arg_max(balance, source_line) AS last_bal FROM stg.bank
+                          WHERE post_date <= '2026-06-30' GROUP BY 1)""").fetchone()[0]
+    assert c["opening_basis"] == "bank" and c["opening_cash"] == bank
+    b = c["opening_bridge"]
+    assert b["bank_cash"] + b["deposits_in_transit"] + b["outstanding_payments"] - b["bank_items_not_in_books"] + b["book_errors"] == b["book_cash"]
+    assert [x["ref"] for x in c["deposits_held_out"]] == ["PT-19-20260515"] and b["deposits_not_counted"] == Decimal("8245.55")
+    week1 = c["weeks"][0]
+    assert week1["deposits_in_transit"] == (b["deposits_in_transit"] - b["deposits_not_counted"]).quantize(Decimal("0.01"))
+    assert week1["outstanding_checks"] == b["outstanding_payments"].quantize(Decimal("0.01"))

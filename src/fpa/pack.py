@@ -81,11 +81,16 @@ def write(con, r, out: Path, role="manager", actor="manager.m"):
     ws.cell(row=len(s["visits"]) + 3, column=1, value="Next-quarter EBITDA by visit factor (rows) and rate factor (columns)")
 
     c = r["cash"]
-    cats = ["opening", "collections_existing_ar", "collections_new_services", "payroll", "accounts_payable_open",
+    cats = ["opening", "deposits_in_transit", "outstanding_checks", "collections_existing_ar", "collections_new_services", "payroll", "accounts_payable_open",
             "accounts_payable_recurring", "closing"]
     _sheet(wb, "13-Week Cash", ["Week starting"] + [x.replace("_", " ").capitalize() for x in cats],
-           [[w["week_start"]] + [w[k] for k in cats] for w in c["weeks"]], range(2, 9), [14] + [18] * 7)
-    wb["13-Week Cash"].cell(row=17, column=1, value="Assumptions: " + "; ".join(c["assumptions"]))
+           [[w["week_start"]] + [w[k] for k in cats] for w in c["weeks"]], range(2, 11), [14] + [18] * 9)
+    ws = wb["13-Week Cash"]
+    ws.cell(row=17, column=1, value="Assumptions: " + "; ".join(c["assumptions"]))
+    ws.cell(row=19, column=1, value="Opening cash: bank to book").font = Font(bold=True)
+    for i, (k, v) in enumerate(c["opening_bridge"].items(), start=20):
+        ws.cell(row=i, column=1, value=k.replace("_", " ").capitalize())
+        ws.cell(row=i, column=2, value=float(v)).number_format = MONEY
 
     me = con.execute("SELECT max(month_end) FROM marts.bank_rec").fetchone()[0]
     rec = con.execute("""SELECT entity, bank_balance, deposits_in_transit, outstanding_payments, bank_items_not_in_books, book_errors,

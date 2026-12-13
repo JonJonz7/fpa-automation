@@ -31,7 +31,7 @@ def run(cfg, actor="analyst.a", role="analyst"):
             governance.record_creation(con, f["version_id"], actor, role)
         forward[sc] = f
     sens = forecast.sensitivity(con, cfg["as_of"][:7])
-    cf = cash.thirteen_weeks(con, cfg["as_of"], forward["base"]["lines"])
+    cf = cash.thirteen_weeks(con, cfg["as_of"], forward["base"]["lines"], int(cfg["bank_rec"]["deposit_clear_days"]))
     owners = cfg["owners"]
     top = con.execute("""SELECT pnl_line, sum(favorable_variance) v FROM marts.pnl_consolidated WHERE period BETWEEN ? AND ?
                          AND kind IN ('expense') GROUP BY 1 ORDER BY abs(v) DESC LIMIT 3""", [start, end]).fetchall()
