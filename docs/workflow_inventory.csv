@@ -1,8 +1,32 @@
-workflow_id,name,cadence,inputs,outputs,module,automation_level,human_step
-FA-03,GL to subledger tie-outs,monthly,GL; billing charges; payroll register; AP bills,ops.exceptions,controls.py,A3 flag and route,book corrections
-FA-04,Bank reconciliation,monthly,GL cash; bank statement exports,marts.bank_rec; marts.bank_rec_items,bankrec.py,A3 match and prove,book adjustments; chase old items
-FA-05,Budget vs actual and flux,monthly,GL; budget; mapping,marts.bva; marts.flux,sql/30_marts.sql,A3,explain causes beyond drivers
-FA-08,Revenue by payer and leakage,monthly,recon breaks; budget drivers; payer visits,revenue bridge; payer leakage,bridge.py,A3,reserve decision; payer escalation
-FA-11,Rolling forecast and scenarios,monthly,actuals; drivers,ops.forecast_versions,forecast.py,A2 draft for approval,assumptions; approval
-TR-01,13-week cash,weekly,recon payment_lag; AP; payroll,13-week table,cash.py,A2,payment and funding decisions
-FA-15,Management pack,monthly,all marts,Excel pack; commentary.md,pack.py; commentary.py,A3,narrative and actions
+workflow_id,role,name,cadence,owner,inputs,outputs,automation_level,human_approval_required,priority
+FA-01,FA,Close calendar and data readiness check,monthly,FP&A Manager,source file arrivals,load report; schema and lineage checks,A3,no,built (as part of build)
+FA-02,FA,Trial balance review,monthly,Controller,GL exports,marts.trial_balance; C01,A3,yes (Controller),built
+FA-03,FA,GL to subledger reconciliation (charges; payroll; AP; intercompany),monthly,Controller,GL; billing charges; payroll register; AP bills,C02 C03 C05 C08 exceptions,A3,yes (corrections),built
+FA-04,FA,Bank reconciliation,monthly,Controller,GL cash; BAI2 / camt.053 / CSV statements,marts.bank_rec; C07,A3,yes (adjustments),built
+FA-05,FA,Budget vs actual with bridge and flux review,monthly,FP&A Manager,GL; budget; drivers,P&L vs Budget; flux queue C10,A3,yes (explanations),built
+FA-06,FA,Accrual review,monthly,Controller,open POs; receipts; GL,proposed accruals,A1,yes,next
+FA-07,FA,Fixed asset and depreciation roll-forward,monthly,Controller,asset register; GL,roll-forward,A1,yes,later
+FA-08,FA,Revenue and collections by payer,monthly,Revenue Cycle Director,recon breaks; payer visits; GL,revenue bridge; payer leakage; reserve gap,A3,yes (reserve change),built
+FA-09,FA,KPI dashboard (visits; net revenue per visit; EBITDA margin),monthly,FP&A Manager,marts,kpis_monthly,A3,no,built (table only)
+FA-10,FA,Clinic profitability fully loaded,monthly,FP&A Manager,P&L; visits,Clinic P&L Loaded,A3,no,built
+FA-11,FA/SFA,Driver-based rolling forecast with versions and scenarios,monthly,FP&A Manager,actuals; drivers,ops.forecast_versions; accuracy; sensitivity,A2,yes (review + approval),built
+FA-12,SFA,Annual budget build and intake,annual,FP&A Manager,department submissions,budget version,A1,yes,later
+FA-13,SFA,Headcount and labor planning,monthly,HR and Payroll,payroll register; open roles,headcount plan,A1,yes,next
+FA-14,SFA,Three-statement model,quarterly,FP&A Manager,P&L; balance sheet; cash,integrated model,A1,yes,later
+FA-15,FA,Management pack with grounded commentary,monthly,FP&A Manager,all marts,Excel pack; commentary.md,A3,yes (narrative and issue),built
+FA-16,SFA,CapEx business cases (new clinic; equipment),ad hoc,FP&A Manager,capex request; volume assumptions,NPV/IRR case,A1,yes,later
+FA-17,SFA,Payer contract modeling,ad hoc,Revenue Cycle Director,fee schedules; 835 history,rate impact,A1,yes,next
+FA-18,MGR,Board and lender reporting,quarterly,CFO,management pack,board deck,A1,yes,later
+FA-19,MGR,Covenant compliance check,quarterly,CFO,loan agreement; actuals,covenant calc,A1,yes (QUALIFIED REVIEW NEEDED),later
+FA-20,FA,Shared cost allocation,monthly,FP&A Manager,shared costs; visits,int.shared_cost_allocation; C12,A3,no,built
+FA-21,FA,Intercompany management fee,monthly,Controller,net revenue,fee entries; C05,A2,yes,built (check only)
+FA-22,FA,Payroll tie-out,per pay run,HR and Payroll,payroll register; GL,C03,A3,yes,built
+FA-23,FA,Vendor master change review,weekly,Treasury,vendor bank changes,C09,A3,yes (callback),built
+FA-24,FA,Duplicate payment review,weekly,AP lead,AP bills,C09,A3,yes,built
+FA-25,FA,Ad hoc analysis requests,ad hoc,FP&A Manager,warehouse,query or drill output,A1,no,built (drill command)
+TR-01,FA,13-week cash forecast (read-only),weekly,Treasury,bank balance; payer lags; AP; payroll,13-week table and bank-to-book bridge,A2,yes (Treasury owns cash),built
+TR-02,Treasury,Daily cash position (intraday),daily,Treasury,BAI2 current-day; camt.052,position report,A1,yes,next
+TR-03,Treasury,Payment runs,weekly,Treasury,approved bills,payments,H,yes,out of scope (FP&A never pays)
+RC-01,FA,Claim-level payer reconciliation (recon engine),weekly,Revenue Cycle Director,charges; 835s,breaks; payment_lag contract,A3,yes,built (recon-engine)
+GV-01,MGR,Forecast review and approval,monthly,FP&A Manager,forecast version,approval record,H,yes,built
+GV-02,MGR,Budget lock,annual,Controller,budget version,lock snapshot; C11,H,yes,built

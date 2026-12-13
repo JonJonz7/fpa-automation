@@ -1,6 +1,6 @@
 # FP&A automation for a multi-clinic group
 
-A month-end FP&A cycle for a fictional urgent-care group: four clinic entities plus a management company, 20 clinics, fiscal year July to June. It loads messy source exports, ties them out, explains the budget variance, versions the forecast, projects 13 weeks of cash and writes commentary. Every number in that commentary is checked against the computed facts. A person still approves the forecast and decides every fix.
+A month-end FP&A cycle for a fictional urgent-care group: four clinic entities plus a management company, 20 clinics, fiscal year July to June. It loads messy source exports, ties them out, explains the budget variance, versions the forecast, projects 13 weeks of cash and writes commentary. Every number in that commentary is checked against the computed facts. A preparer, a reviewer and an approver (three different people) sign off each forecast, and a person decides every fix.
 
 It reads the output contract of the companion [reconciliation engine](../recon-engine). That gives it two things the general ledger does not have: what payers actually denied, underpaid and left unpaid, and how many days each payer takes to pay.
 
@@ -10,12 +10,14 @@ It reads the output contract of the companion [reconciliation engine](../recon-e
 |---|---|---|
 | Load | 5 QuickBooks Online General Ledger exports (title rows, account section rows, "Total for" rows, `$1,234.56` amounts); payroll register, AP bills, vendors, billing-system charges and visits, budget, chart-of-accounts mapping; the reconciliation contract | Append-only raw tables with a SHA-256 manifest. The same file loaded twice changes nothing. |
 | Model | SQL in `sql/` (staging, then intermediate, then marts) | Trial balance, P&L by entity and clinic, budget vs. actual, month-over-month flux, KPIs, payer leakage |
-| Controls | 7 detective controls | An exception queue with owner, severity, evidence and route |
+| Controls | 13 controls plus governance checks (see `docs/control_matrix.csv`) | An exception queue with owner, severity, evidence and route; material month-over-month swings queued for their owner; AP subledger tied to the GL; locked budgets; source column contracts |
 | Bridge | Budget drivers and actual payer visits | Budget to actual net revenue: volume, payer mix, rate and other. It ties to the cent. |
 | Forecast | Drivers from trailing actuals | Immutable versions, scenarios, a 5x5 sensitivity table and accuracy (WAPE, MAE, bias) |
 | Cash | Reconciled bank balance, the payment-lag contract, open AP, payroll calendar | 13-week cash forecast that opens on money actually in the bank, with a bank-to-book bridge |
 | Commentary | The facts above | Templated sentences. A number guard drops any sentence containing a figure that is not in the facts. |
 | Bank rec | 265 daily bank statement files covering 5 accounts (5,552 lines, one day re-sent by the bank), as BAI2 or ISO 20022 camt.053; CSV exports also supported | Every entity and month end proved to zero; items needing action routed |
+| Lineage | Raw and staged rows and amounts per source | Every source ties, or the difference is explained (re-sent bank days) |
+| Drill | `fpa drill --line ... --period ... --entity ...` | From a P&L number to its ledger file and line numbers |
 | Pack | All of the above | `out/management_pack_2026-06.xlsx`. Variances are live formulas. A Sources sheet carries file hashes. Bank fields are masked by role. |
 
 ## Results on the synthetic company (33,118 GL rows, FY2026)
