@@ -18,6 +18,14 @@ CONTROLS = {
     "C06": ("Mapping changes are effective-dated and their restatement is shown", "Controller", "medium", "Controller approves restatement"),
     "C07": ("Operating cash reconciles to the bank every month end, with nothing unexplained", "Controller", "high",
             "Accounting books or corrects; Treasury chases old items"),
+    "C08": ("AP subledger ties to the GL accounts payable control account at every month end", "Controller", "high",
+            "Accounting moves accruals out of AP control or corrects the payment"),
+    "C10": ("Month-over-month changes past materiality are explained by the line owner", "FP&A Manager", "review",
+            "Owner explains in the pack before it is issued"),
+    "C11": ("Locked budget versions never change", "Controller", "high", "Controller decides: re-baseline as a new version or reject the file"),
+    "C12": ("Allocations never divide by a zero driver", "FP&A Manager", "high", "FP&A fixes the driver; the cost stays unallocated and visible"),
+    "S01": ("Source files match their column contract", "Data owner of the source", "high",
+            "Source owner re-exports in the agreed layout; the last good load is used meanwhile"),
     "C09": ("Duplicate vendor bills and unverified bank-detail changes are routed, never auto-blocked", "Treasury", "high",
             "AP holds for review; Treasury verifies by callback"),
 }
@@ -81,6 +89,46 @@ def run_controls(con, cfg) -> list[dict]:
         _add(con, "C09", None, changed.replace(day=1), None,
              f"Vendor {vendor} bank account changed {changed} by {by} without callback verification: hold next payment for Treasury review",
              {"vendor_id": vendor})
+    # C08: AP subledger (open bills) vs GL 2000, each entity and month end; report each change in the difference once
+    for ent in [e for (e,) in con.execute("SELECT DISTINCT entity FROM stg.ap_bills ORDER BY 1").fetchall()]:
+        prev = 0
+        for (me,) in con.execute("SELECT DISTINCT last_day(period) FROM stg.gl ORDER BY 1").fetchall():
+            sub_bal = con.execute("""SELECT coalesce(sum(amount) FILTER (WHERE bill_date <= ?), 0)
+                                            - coalesce(sum(amount) FILTER (WHERE paid_date <= ?), 0) FROM stg.ap_bills WHERE entity = ?""",
+                                  [me, me, ent]).fetchone()[0]
+            gl_bal = con.execute("SELECT coalesce(sum(credit - debit), 0) FROM stg.gl WHERE entity = ? AND account = '2000' AND txn_date <= ?",
+                                 [ent, me]).fetchone()[0]
+            diff = gl_bal - sub_bal
+            if diff != prev:
+                start = me.replace(day=1)
+                causes = con.execute("""SELECT num, sum(credit - debit), list(evidence_id) FROM stg.gl WHERE entity = ? AND account = '2000'
+                                        AND period = ? AND txn_type = 'Journal Entry' GROUP BY 1""", [ent, start]).fetchall()
+                causes += con.execute("""SELECT g.num, -(g.debit - b.amount), list(g.evidence_id) FROM stg.gl g JOIN stg.ap_bills b
+                                         ON g.entity = b.entity AND g.memo = 'Payment ' || b.bill_no AND g.account = '2000'
+                                         WHERE g.entity = ? AND g.period = ? AND g.debit <> b.amount GROUP BY ALL""", [ent, start]).fetchall()
+                why = "; ".join(f"{n} ({'journal posted straight to AP control' if not str(n).isdigit() and not str(n).startswith('PAY') else 'payment differs from the bill'}: {a})"
+                                for n, a, _ in causes) or "no journal or payment difference found; investigate"
+                _add(con, "C08", ent, start, diff - prev, f"AP subledger {sub_bal} vs GL accounts payable {gl_bal} at {me}: {why}",
+                     [e for *_, ev in causes for e in ev])
+                prev = diff
+    # C10: flux review queue
+    owners = cfg["owners"]
+    for ent, acct, line, period, amt, prior, chg, pct_ in con.execute("""SELECT entity, account, pnl_line, period, amount, prior, change, change_pct
+                                                                         FROM marts.flux WHERE needs_explanation ORDER BY period, entity, account""").fetchall():
+        name, _, sev, route = CONTROLS["C10"]
+        con.execute("INSERT INTO ops.exceptions VALUES ('C10', ?, ?, ?, ?, ?, ?, ?, ?, 'open')",
+                    [sev, owners.get(line, "Controller"), ent, period, chg,
+                     f"{line} ({acct}) moved {chg} ({'n/a' if pct_ is None else f'{float(pct_) * 100:.0f}%'}) from {prior} to {amt}",
+                     json.dumps({"drill": f"fpa drill --line '{line}' --period {str(period)[:7]} --entity {ent}"}), route])
+    # C11: locked budget changed
+    for version, old, new, n in con.execute("SELECT * FROM ops.lock_issues").fetchall():
+        _add(con, "C11", None, None, None, f"Budget '{version}' is locked but the new budget file changes {n} rows; the locked version is still used",
+             {"locked_hash": old, "incoming_hash": new})
+    for period, amt, problem in con.execute("SELECT * FROM ops.allocation_issues").fetchall():
+        _add(con, "C12", None, period, amt, f"Shared cost allocation for {period}: {problem}", {})
+    for source, f, problem, using in con.execute("SELECT * FROM ops.load_issues").fetchall():
+        _add(con, "S01", None, None, None, f"{f} not loaded ({problem}); {source} is served from load {using}, which may be stale",
+             {"file": f, "using_load": using})
     from . import bankrec
     br = bankrec.reconcile(con, cfg)
     bankrec.persist(con, br)

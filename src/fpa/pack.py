@@ -41,17 +41,22 @@ def write(con, r, out: Path, role="manager", actor="manager.m"):
     ws["A1"] = "Management pack, fiscal year to June 30, 2026"
     ws["A1"].font = Font(bold=True, size=14)
     ws["A2"] = f"Run {r['summary']['run_id']}  |  reconciliation contract {r['summary']['load']['recon_contract_version']}  |  prepared for role: {role}"
+    ws["A3"], ws["B3"] = "Commentary (every number checked against computed facts)", "Evidence"
+    ws["A3"].font = ws["B3"].font = Font(bold=True)
     row = 4
-    for t in r["commentary"]["text"]:
+    for t, ev in zip(r["commentary"]["text"], r["commentary"]["evidence"]):
         ws.cell(row=row, column=1, value=t).alignment = Alignment(wrap_text=True)
+        ws.cell(row=row, column=2, value=ev).alignment = Alignment(wrap_text=True)
         row += 1
-    ws.column_dimensions["A"].width = 140
+    ws.column_dimensions["A"].width = 110
+    ws.column_dimensions["B"].width = 60
 
     lines = con.execute("""SELECT pnl_line, sum(actual), sum(budget) FROM marts.pnl_consolidated
                            GROUP BY pnl_line, sort ORDER BY sort""").fetchall()
-    ws = _sheet(wb, "P&L vs Budget", ["Line", "Actual", "Budget", "Variance", "Variance %"], [], (2, 3, 4), [32, 16, 16, 16, 12])
+    ws = _sheet(wb, "P&L vs Budget", ["Line", "Actual", "Budget", "Variance", "Variance %", "Drill"], [], (2, 3, 4), [32, 16, 16, 16, 12, 60])
     for i, (l, a, b) in enumerate(lines, start=2):
-        ws.append([l, float(a), float(b), f"=B{i}-C{i}", f'=IF(C{i}=0,"",D{i}/ABS(C{i}))'])
+        ws.append([l, float(a), float(b), f"=B{i}-C{i}", f'=IF(C{i}=0,"",D{i}/ABS(C{i}))',
+                   f"Evidence Index, filter pnl_line = {l}; or: fpa drill --line '{l}'"])
         for c in "BCD":
             ws[f"{c}{i}"].number_format = MONEY
         ws[f"E{i}"].number_format = "0.0%"
@@ -110,6 +115,24 @@ def write(con, r, out: Path, role="manager", actor="manager.m"):
                         for v in con.execute("SELECT vendor_id, name, bank_account, routing FROM stg.vendors ORDER BY 1").fetchall()], role)
     _sheet(wb, "Vendors", ["Vendor", "Name", "Bank account", "Routing"], [list(v.values()) for v in vend], (), [10, 28, 16, 14])
 
+    ev = con.execute("""SELECT pnl_line, entity, account, strftime(period, '%Y-%m'), amount, source_rows, evidence FROM marts.evidence_index
+                        ORDER BY pnl_line, entity, account, period""").fetchall()
+    _sheet(wb, "Evidence Index", ["P&L line", "Entity", "Account", "Month", "Amount", "Source rows", "Evidence (file:lines)"],
+           [list(x) for x in ev], (5,), [28, 8, 9, 9, 16, 11, 44])
+    cl = con.execute("""SELECT clinic, sum(net_revenue), sum(direct_cost), sum(clinic_ebitda), sum(shared_cost), sum(loaded_ebitda)
+                        FROM marts.clinic_pnl_loaded GROUP BY 1 ORDER BY 1""").fetchall()
+    _sheet(wb, "Clinic P&L Loaded", ["Clinic", "Net revenue", "Direct cost", "Clinic EBITDA", "Shared cost (by visits)", "Loaded EBITDA"],
+           [list(x) for x in cl], range(2, 7), [12, 16, 16, 16, 22, 16])
+    ln = con.execute("SELECT * FROM ops.lineage").fetchall()
+    _sheet(wb, "Lineage", ["Source", "Raw rows", "Raw amount", "Superseded rows", "Superseded amount", "Staged rows", "Staged amount",
+                           "Ties", "Note"], [list(x) for x in ln], (3, 5, 7), [22, 10, 16, 14, 16, 11, 16, 7, 50])
+    ap = con.execute("SELECT * FROM ops.approvals ORDER BY prepared_at_utc").fetchall()
+    _sheet(wb, "Approvals", ["Object", "Preparer", "Prepared (UTC)", "Reviewer", "Reviewed (UTC)", "Approver", "Approved (UTC)", "Note"],
+           [list(x) for x in ap], (), [28, 14, 20, 14, 20, 14, 20, 30])
+    rh = con.execute("""SELECT run_id, started_utc, seconds, bank_source, files_loaded, files_skipped, load_warnings, gl_rows, bank_lines,
+                        control_exceptions, review_items, tests_passed || '/' || tests_total FROM ops.run_history ORDER BY started_utc""").fetchall()
+    _sheet(wb, "Run History", ["Run", "Started (UTC)", "Seconds", "Bank source", "Files loaded", "Files skipped", "Load warnings", "GL rows",
+                               "Bank lines", "Control exceptions", "Review items", "Tests passed"], [list(x) for x in rh], (), [14, 20] + [12] * 10)
     src = con.execute("SELECT source, file, sha256, rows, loaded_at_utc, load_id FROM raw.manifest ORDER BY load_id").fetchall()
     ws = _sheet(wb, "Sources", ["Source", "File", "SHA-256", "Rows", "Loaded (UTC)", "Load id"], [list(x) for x in src], (),
                 [18, 36, 66, 10, 20, 8])

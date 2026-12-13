@@ -13,6 +13,20 @@ import yaml
 
 from .adapters import bai2, camt053, qbo_gl
 
+# column contracts: a file missing any of these is a schema break (extra columns are ignored and reported)
+CONTRACTS = {
+    "payroll_register": ["pay_date", "entity", "clinic", "employee_id", "employee_name", "role", "gross_pay", "employer_taxes_benefits", "bank_last4"],
+    "ap_bills": ["bill_no", "vendor_id", "entity", "clinic", "account", "bill_date", "due_date", "amount", "memo", "paid_date"],
+    "vendors": ["vendor_id", "name", "default_account", "bank_account", "routing", "terms_days"],
+    "vendor_bank_changes": ["vendor_id", "changed_at", "field", "old_last4", "new_last4", "changed_by", "callback_verified"],
+    "coa_mapping": ["version", "account", "pnl_line", "effective_from", "effective_to", "decided_on"],
+    "budget_fy2026": ["version", "entity", "clinic", "month", "account", "amount"],
+    "budget_drivers": ["clinic", "month", "payer", "visits", "net_rev_per_visit"],
+    "ehr_visits": ["clinic", "date", "visits"],
+    "ehr_payer_visits": ["clinic", "month", "payer", "visits"],
+    "ehr_charges_daily": ["clinic", "date", "gross_charges"],
+    "accounts": ["account", "name"],
+}
 CSV_SOURCES = ["payroll_register", "ap_bills", "vendors", "vendor_bank_changes", "coa_mapping", "budget_fy2026",
                "budget_drivers", "ehr_visits", "ehr_payer_visits", "ehr_charges_daily", "accounts"]
 
@@ -62,14 +76,18 @@ def _seen(con, source, digest) -> bool:
 def ingest(cfg, con) -> dict:
     """Load everything new. Returns counts of loaded and skipped files plus adapter warnings."""
     src = cfg.path("sources")
-    report = {"loaded": [], "skipped_same_bytes": [], "warnings": []}
+    report = {"loaded": [], "skipped_same_bytes": [], "warnings": [], "issues": []}
     for f in sorted((src / "gl").glob("*_general_ledger.csv")):
         digest = sha256(f)
         if _seen(con, "gl", digest):
             report["skipped_same_bytes"].append(f.name)
             continue
         entity = f.name.split("_")[0].upper()
-        company, rows, errors = qbo_gl.parse(f)
+        try:
+            company, rows, errors = qbo_gl.parse(f)
+        except qbo_gl.SchemaError as e:
+            _schema_issue(con, report, "gl", f, str(e), "source_file = ?", [f.name])
+            continue
         if cfg["entities"].get(entity) != company:
             raise ValueError(f"{f.name}: company '{company}' does not match configured entity {entity}")
         report["warnings"] += [f"{f.name} {e}" for e in errors]
@@ -102,16 +120,7 @@ def ingest(cfg, con) -> dict:
                         '{f.name}', row_number() OVER () + 1 FROM read_csv('{f}', all_varchar=true, header=true)""")
         report["loaded"].append(f.name)
     for name in CSV_SOURCES:
-        f = src / f"{name}.csv"
-        digest = sha256(f)
-        if _seen(con, name, digest):
-            report["skipped_same_bytes"].append(f.name)
-            continue
-        n = con.execute(f"SELECT count(*) FROM read_csv('{f}', all_varchar=true, header=true)").fetchone()[0]
-        load_id = _register(con, name, f, n, digest)
-        con.execute(f"CREATE TABLE IF NOT EXISTS raw.{name} AS SELECT {load_id} AS load_id, * FROM read_csv('{f}', all_varchar=true, header=true) LIMIT 0")
-        con.execute(f"INSERT INTO raw.{name} SELECT {load_id} AS load_id, * FROM read_csv('{f}', all_varchar=true, header=true)")
-        report["loaded"].append(f.name)
+        ingest_csv(con, src / f"{name}.csv", name, report)
     # the reconciliation engine's output contract (pinned major version)
     rc = cfg.path("recon_contract")
     meta = json.loads((rc / "contract.json").read_text())
@@ -127,6 +136,9 @@ def ingest(cfg, con) -> dict:
         con.execute(f"CREATE TABLE IF NOT EXISTS raw.recon_{name} AS SELECT {load_id} AS load_id, * FROM read_csv('{f}', all_varchar=true) LIMIT 0")
         con.execute(f"INSERT INTO raw.recon_{name} SELECT {load_id} AS load_id, * FROM read_csv('{f}', all_varchar=true)")
         report["loaded"].append(f"recon {f.name}")
+    con.execute("CREATE OR REPLACE TABLE ops.load_issues (source VARCHAR, file VARCHAR, problem VARCHAR, using_load INTEGER)")
+    for i in report["issues"]:
+        con.execute("INSERT INTO ops.load_issues VALUES (?, ?, ?, ?)", [i["source"], i["file"], i["problem"], i["using_load"]])
     report["recon_contract_version"] = meta["version"]
     report["recon_run_id"] = meta["run_id"]
     return report
@@ -182,3 +194,36 @@ def _ingest_statements(cfg, con, src, report, fmt):
         con.unregister("stmt_days")
     con.execute("CREATE OR REPLACE TABLE raw.bank_accounts AS SELECT * FROM (VALUES " +
                 ", ".join(f"('{a}', '{e}')" for a, e in accounts.items()) + ") t(account, entity)")
+
+
+def _schema_issue(con, report, source, f: Path, problem, where=None, args=()):
+    """A schema break never loads. The last good load keeps serving (stale, and the exception says so);
+    with no last good load the build stops, because a P&L silently missing a source is worse than none."""
+    last = None
+    if con.execute("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'raw' AND table_name = ?", [source]).fetchone()[0]:
+        last = con.execute(f"SELECT max(load_id) FROM raw.{source}" + (f" WHERE {where}" if where else ""), list(args)).fetchone()[0]
+    if last is None:
+        raise ValueError(f"{f.name}: schema break ({problem}) and no earlier good load to fall back on")
+    report["issues"].append({"source": source, "file": f.name, "problem": problem, "using_load": last})
+    report["warnings"].append(f"{f.name} NOT LOADED (schema break: {problem}); using load {last}")
+
+
+def ingest_csv(con, f: Path, name: str, report: dict):
+    digest = sha256(f)
+    if _seen(con, name, digest):
+        report["skipped_same_bytes"].append(f.name)
+        return
+    cols = [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM read_csv('{f}', all_varchar=true, header=true)").fetchall()]
+    missing = [c for c in CONTRACTS[name] if c not in cols]
+    if missing:
+        _schema_issue(con, report, name, f, f"missing columns {missing}")
+        return
+    extra = [c for c in cols if c not in CONTRACTS[name]]
+    if extra:
+        report["warnings"].append(f"{f.name}: extra columns ignored {extra}")
+    sel = ", ".join(f'"{c}"' for c in CONTRACTS[name])
+    n = con.execute(f"SELECT count(*) FROM read_csv('{f}', all_varchar=true, header=true)").fetchone()[0]
+    load_id = _register(con, name, f, n, digest)
+    con.execute(f"CREATE TABLE IF NOT EXISTS raw.{name} AS SELECT {load_id} AS load_id, {sel} FROM read_csv('{f}', all_varchar=true, header=true) LIMIT 0")
+    con.execute(f"INSERT INTO raw.{name} SELECT {load_id} AS load_id, {sel} FROM read_csv('{f}', all_varchar=true, header=true)")
+    report["loaded"].append(f.name)

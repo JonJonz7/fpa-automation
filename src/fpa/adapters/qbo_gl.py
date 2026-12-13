@@ -13,6 +13,13 @@ from decimal import Decimal
 from pathlib import Path
 
 
+REQUIRED = ["Date", "Transaction Type", "Num", "Name", "Class", "Memo/Description", "Debit", "Credit", "Create Date"]
+
+
+class SchemaError(ValueError):
+    pass
+
+
 def _money(s: str) -> Decimal:
     s = (s or "").strip().replace("$", "").replace(",", "")
     if s.startswith("(") and s.endswith(")"):
@@ -26,8 +33,13 @@ def parse(path: Path):
     with open(path, newline="", encoding="utf-8-sig") as f:
         data = list(csv.reader(f))
     company = data[0][0].strip() if data and data[0] else ""
-    header = next(i for i, r in enumerate(data) if len(r) > 2 and r[1] == "Date")
+    header = next((i for i, r in enumerate(data) if len(r) > 2 and r[1] == "Date"), None)
+    if header is None:
+        raise SchemaError("no header row with 'Date' in the second column")
     cols = data[header]
+    missing = [c for c in REQUIRED if c not in cols]
+    if missing:
+        raise SchemaError(f"missing columns {missing}")
     account = None
     sec_dr = sec_cr = Decimal(0)
     for n, r in enumerate(data[header + 1:], start=header + 2):

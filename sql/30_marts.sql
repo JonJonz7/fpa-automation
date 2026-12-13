@@ -60,3 +60,11 @@ CREATE OR REPLACE TABLE marts.payer_leakage AS
 SELECT payer, service_month, primary_label, industry_label, count(*) AS items, sum(variance_amount) AS variance,
        sum(expected_amount) AS expected
 FROM stg.recon_breaks GROUP BY ALL;
+
+-- drill-through: every P&L number back to its source file and line range. The QBO export is sorted by account,
+-- then date, so one account's rows for one month are a contiguous block of lines.
+CREATE OR REPLACE TABLE marts.evidence_index AS
+SELECT *, source_file || ':' || first_line || '-' || last_line AS evidence FROM (
+  SELECT pnl_line, entity, account, period, sum(amount_natural) AS amount, count(*) AS source_rows, source_file,
+         min(source_line) AS first_line, max(source_line) AS last_line
+  FROM int.gl_pnl GROUP BY pnl_line, entity, account, period, source_file);

@@ -34,7 +34,7 @@ def test_every_planted_problem_is_caught_with_its_amount(closed, answer_key, key
 
 def test_controls_raise_nothing_unplanted(closed):
     con, _ = closed
-    assert {c for (c,) in con.execute("SELECT DISTINCT control_id FROM ops.exceptions").fetchall()} == {"C01", "C02", "C04", "C05", "C06", "C07", "C09"}
+    assert {c for (c,) in con.execute("SELECT DISTINCT control_id FROM ops.exceptions").fetchall()} == {"C01", "C02", "C04", "C05", "C06", "C07", "C08", "C09", "C10"}
     assert len(exc(con, "C01")) == 1 and len(exc(con, "C02")) == 1 and len(exc(con, "C05")) == 1
 
 
@@ -93,24 +93,34 @@ def test_cash_weeks_roll(closed):
 def test_number_guard_blocks_an_invented_figure(closed):
     _, r = closed
     assert r["commentary"]["dropped"] == [] and len(r["commentary"]["text"]) >= 8
+    assert len(r["commentary"]["evidence"]) == len(r["commentary"]["text"]) and all(r["commentary"]["evidence"])
     assert commentary.guard("Revenue was $2.50M.", {"rev": Decimal("2500000")}) == []
     assert commentary.guard("Revenue was $2.60M, up 12.0%.", {"rev": Decimal("2500000")}) == ["$2.60M", "12.0%"]
 
 
-def test_self_approval_blocked_and_audit_chain(closed):
+def test_preparer_reviewer_approver_are_three_people_and_audit_chain(closed):
     con, r = closed
-    vid = r["forward"]["base"]["version_id"]
-    with pytest.raises(governance.Denied):
-        governance.approve(con, vid, "analyst.a", "manager")          # creator, even with a manager role
-    with pytest.raises(governance.Denied):
-        governance.approve(con, vid, "viewer.v", "viewer")
-    governance.approve(con, vid, "manager.m", "manager", "reviewed drivers")
-    assert forecast.load_version(con, vid)["status"] == "approved"
+    vid = r["forward"]["upside"]["version_id"]                              # prepared by analyst.a in the close
+    for actor, role, msg in (("manager.m", "manager", "not reviewed yet"), ("analyst.a", "senior_analyst", "preparer cannot review"),
+                             ("auditor.x", "auditor", "auditor cannot review"), ("admin.x", "admin", "admin cannot review")):
+        with pytest.raises(governance.Denied, match=msg):
+            (governance.approve if "reviewed" in msg else governance.review)(con, vid, actor, role)
+    governance.review(con, vid, "senior.s", "senior_analyst", "drivers checked")
+    for actor, role, msg in (("analyst.a", "manager", "built a forecast"), ("senior.s", "manager", "reviewer cannot also approve"),
+                             ("budget.b", "budget_owner", "cannot approve"), ("auditor.x", "auditor", "cannot approve")):
+        with pytest.raises(governance.Denied, match=msg):
+            governance.approve(con, vid, actor, role)
+    governance.approve(con, vid, "controller.c", "controller")
+    row = con.execute("SELECT preparer, reviewer, approver FROM ops.approvals WHERE object_id = ?", [vid]).fetchone()
+    assert row == ("analyst.a", "senior.s", "controller.c") and forecast.load_version(con, vid)["status"] == "approved"
+    assert con.execute("SELECT count(*) FROM ops.audit WHERE object_id = ? AND action LIKE '%denied'", [vid]).fetchone()[0] == 8
     assert governance.verify_chain(con) == (True, None)
-    con.execute("UPDATE ops.audit SET actor = 'someone.else' WHERE action = 'approve'")
+    con.execute("UPDATE ops.audit SET actor = 'someone.else' WHERE action = 'approve' AND object_id = ?", [vid])
     ok, seq = governance.verify_chain(con)
     assert not ok and seq is not None
-    con.execute("UPDATE ops.audit SET actor = 'manager.m' WHERE action = 'approve'")
+    con.execute("UPDATE ops.audit SET actor = 'controller.c' WHERE action = 'approve' AND object_id = ?", [vid])
+    assert set(governance.ROLES) == {"analyst", "senior_analyst", "manager", "budget_owner", "controller", "hr_payroll", "treasury",
+                                     "auditor", "admin"}
 
 
 def test_masking_by_role():
@@ -124,7 +134,8 @@ def test_masking_by_role():
 def test_pack_sheets_formulas_sources_and_masking(closed):
     _, r = closed
     wb = openpyxl.load_workbook(r["pack"])
-    assert {"Summary", "P&L vs Budget", "Revenue Bridge", "13-Week Cash", "Bank Rec", "Exceptions", "Sources"} <= set(wb.sheetnames)
+    assert {"Summary", "P&L vs Budget", "Revenue Bridge", "13-Week Cash", "Bank Rec", "Exceptions", "Sources", "Evidence Index", "Lineage",
+            "Clinic P&L Loaded", "Approvals", "Run History"} <= set(wb.sheetnames)
     assert str(wb["P&L vs Budget"]["D2"].value).startswith("=B2-C2")
     assert wb["Sources"].max_row > 20
     assert all(str(c.value).startswith("****") for c in wb["Vendors"]["C"][1:])

@@ -741,6 +741,10 @@ def main():
                            "amount": str(q(amt))})
     write("budget_drivers.csv", drivers)
     write("budget_fy2026.csv", budget)
+    also = {"unbalanced_journal": "1000.00", "late_journal": "18000.00", "check_transposed": "-36.00"}   # AP control vs subledger
+    for k in key["injected"]:
+        if k["id"] in also:
+            k["also_detected_by"] = {"C08": also[k["id"]]}
     (out / "answer_key.json").write_text(json.dumps(key, indent=2) + "\n")
     print(f"GL rows: {sum(len(v) for v in gl.values()):,} across {len(gl)} entities; payroll rows {len(payroll):,}; "
           f"AP bills {len(bills):,}; bank rows {bank_rows:,} (+{bai2_files} BAI2 and {camt_files} camt.053 day files); budget rows {len(budget):,}; injected {len(key['injected'])} problems -> {out}")
