@@ -16,6 +16,8 @@ CONTROLS = {
             "FP&A re-runs the forecast as a new version"),
     "C05": ("Intercompany management fees net to zero each month", "Controller", "high", "Accounting books the true-up"),
     "C06": ("Mapping changes are effective-dated and their restatement is shown", "Controller", "medium", "Controller approves restatement"),
+    "C07": ("Operating cash reconciles to the bank every month end, with nothing unexplained", "Controller", "high",
+            "Accounting books or corrects; Treasury chases old items"),
     "C09": ("Duplicate vendor bills and unverified bank-detail changes are routed, never auto-blocked", "Treasury", "high",
             "AP holds for review; Treasury verifies by callback"),
 }
@@ -79,5 +81,13 @@ def run_controls(con, cfg) -> list[dict]:
         _add(con, "C09", None, changed.replace(day=1), None,
              f"Vendor {vendor} bank account changed {changed} by {by} without callback verification: hold next payment for Treasury review",
              {"vendor_id": vendor})
+    from . import bankrec
+    br = bankrec.reconcile(con, cfg)
+    bankrec.persist(con, br)
+    for e in br["exceptions"]:
+        con.execute("INSERT INTO ops.exceptions VALUES ('C07', ?, 'Controller', ?, ?, ?, ?, ?, ?, 'open')",
+                    [e["severity"], e["entity"], e["period"], e["amount"], e["what"], json.dumps(e["evidence"]), e["route"]])
+    con.execute("CREATE OR REPLACE TABLE ops.bank_rec_stats AS SELECT * FROM (VALUES (?, ?, ?, ?, ?)) "
+                "t(bank_lines, book_lines, bank_matched, by_reference, by_amount_date)", list(br["stats"].values()))
     return [dict(zip(["control_id", "severity", "owner", "entity", "period", "amount", "what"], r))
             for r in con.execute("SELECT control_id, severity, owner, entity, period, amount, what FROM ops.exceptions ORDER BY 1, 5").fetchall()]

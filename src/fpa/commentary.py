@@ -87,6 +87,11 @@ def _sentences(bridge: dict, kpi: dict, cash: dict, acc: dict, top_lines: list, 
     yield ("Thirteen-week cash: {o} today, {e} at week 13, lowest week-end balance {lo} (week of {wk}).",
            {"o": money(cash["opening_cash"]), "e": money(end), "lo": money(cash["minimum_closing"]), "wk": cash["minimum_week"]},
            {"o": cash["opening_cash"], "e": end, "lo": cash["minimum_closing"], "wk": cash["minimum_week"], "weeks": 13})
+    bank = [e for e in exc if e["control_id"] == "C07"]
+    if bank:
+        yield ("Bank reconciliations tie at every month end with {n} items needing action, totaling {t}.",
+               {"n": len(bank), "t": money(sum(abs(e["amount"] or 0) for e in bank))},
+               {"n": len(bank), "t": sum(abs(e["amount"] or 0) for e in bank)})
     high = [e for e in exc if e["severity"] == "high"]
     yield ("{n} control exceptions are open, {h} high severity; the close is not final until each has an owner's sign-off.",
            {"n": len(exc), "h": len(high)}, {"n": len(exc), "h": len(high)})

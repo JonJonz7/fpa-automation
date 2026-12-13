@@ -5,6 +5,7 @@ C03,Payroll register ties to GL payroll,detective,each run,HR and Payroll,high,P
 C04,Late journals flagged; forecast re-versioned,detective,each run,Controller,medium,FP&A re-runs the forecast as a new version
 C05,Intercompany nets to zero monthly,detective,each run,Controller,high,Accounting books the true-up
 C06,Mapping changes effective-dated with restatement shown,detective,each run,Controller,medium,Controller approves restatement
+C07,Operating cash reconciles to the bank at every month end with zero unexplained,detective,each run,Controller,high,Accounting books or corrects; Treasury chases old items
 C09,Duplicate bills and unverified bank changes routed,detective,each run,Treasury,high,AP holds; Treasury verifies by callback
 G01,Forecast approved by someone other than its creator,preventive,each version,FP&A Manager,high,Approval refused and logged
 G02,Payroll names and bank fields masked by role before export,preventive,each export,Controller,high,Masked at source

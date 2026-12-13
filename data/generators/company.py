@@ -47,7 +47,7 @@ ACCOUNTS = {
     "5500": "Corporate Salaries", "6000": "Rent", "6100": "Utilities", "6200": "IT and EHR",
     "6300": "Billing and Clearinghouse Fees", "6400": "Marketing", "6450": "Software Subscriptions",
     "6500": "Malpractice Insurance", "6600": "Depreciation", "6700": "Management Fee Expense",
-    "6800": "Professional Fees",
+    "6800": "Professional Fees", "6900": "Bank Service Charges",
 }
 FIRST = ["Avery", "Jordan", "Riley", "Morgan", "Casey", "Taylor", "Quinn", "Reese", "Skyler", "Rowan", "Emerson", "Hayden",
          "Parker", "Sage", "Dakota", "Finley", "Kendall", "Logan", "Marlow", "Peyton"]
@@ -235,6 +235,7 @@ def main():
     vendor_rows = [{"vendor_id": v, "name": n, "default_account": acct, "bank_account": f"{rng.randrange(10**9, 10**10)}",
                     "routing": "000000000", "terms_days": "30"} for v, n, acct in vendors]
     bills, bno = [], 50000
+    check_no = {"NORTH": 1000, "SOUTH": 3000, "EAST": 5000, "WEST": 7000, "MGMT": 9000}
     rent = {c: Decimal(rng.randrange(11, 17)) * 1000 for c in clinics}
 
     def bill(ent, clinic, vendor, acct, d, amt, memo):
@@ -246,7 +247,12 @@ def main():
         bills.append(b)
         post(ent, d, "Bill", b["bill_no"], dict((v, n) for v, n, _ in vendors)[vendor], [(acct, clinic, amt, ZERO), ("2000", clinic, ZERO, amt)], memo)
         if due <= END:
-            post(ent, due, "Bill Payment", f"PAY-{b['bill_no']}", dict((v, n) for v, n, _ in vendors)[vendor],
+            if vendor in ("V160", "V170", "V180"):        # landlords, insurer, and the CPA firm are paid by check
+                check_no[ent] += 1
+                typ, num = "Bill Payment (Check)", str(check_no[ent])
+            else:
+                typ, num = "Bill Payment", f"PAY-{b['bill_no']}"
+            post(ent, due, typ, num, dict((v, n) for v, n, _ in vendors)[vendor],
                  [("2000", clinic, amt, ZERO), ("1000", None, ZERO, amt)], f"Payment {b['bill_no']}")
             b["paid_date"] = due.isoformat()
         else:
@@ -318,6 +324,96 @@ def main():
     key["injected"].append({"id": "mapping_restatement", "control": "C06", "account": "6300", "effective": "2025-07-01",
                             "what": "Billing fees remapped from Admin to Revenue Cycle Cost (mapping v2, decided Feb 2026, retroactive)"})
 
+    # ---- bank statements: one operating account per entity --------------------------------------------
+    def bday(d):
+        while d.weekday() >= 5:
+            d += dt.timedelta(days=1)
+        return d
+
+    bank = defaultdict(list)                        # ent -> [date, description, signed amount (+ in), ref]
+    ref_no = [880000]
+
+    def bk(ent, d, desc, amt):
+        ref_no[0] += 1
+        bank[ent].append([d, desc, amt, f"{ref_no[0]}"])
+
+    # monthly account analysis fee, booked by accounting from the statement on the same day
+    for m in months():
+        for ent in ENTITIES:
+            d = month_end(m)
+            while d.weekday() >= 5:
+                d -= dt.timedelta(days=1)
+            fee = Decimal(rng.randrange(8500, 24000)) / 100
+            bk(ent, d, "ACCOUNT ANALYSIS FEE", -fee)
+            if (ent, m) != ("SOUTH", dt.date(2026, 6, 1)):
+                post(ent, d, "Expense", f"BF-{ent}-{m:%Y%m}", "Operating bank", [("6900", None, fee, ZERO), ("1000", None, ZERO, fee)],
+                     "Account analysis fee")
+            else:
+                key["injected"].append({"id": "bank_fee_unbooked", "control": "C07", "entity": "SOUTH", "period": "2026-06",
+                                        "amount": str(fee), "what": "June account analysis fee on the bank statement, not booked"})
+    # transposition: the clerk keyed one May check to the CPA firm into the books with two digits swapped
+    tx = next(r for r in gl["MGMT"] if r["Account"] == "1000" and r["Transaction Type"] == "Bill Payment (Check)"
+              and r["Date"].month == 5 and r["Date"].year == 2026 and r["Name"].startswith("Keane"))
+    true_amt = tx["Credit"]
+    digits = list(f"{true_amt:.2f}")
+    i = max(k for k in range(len(digits) - 4) if digits[k] != digits[k + 1])     # rightmost differing pair of whole-dollar digits
+    digits[i], digits[i + 1] = digits[i + 1], digits[i]
+    keyed = Decimal("".join(digits))
+    for r in gl["MGMT"]:
+        if r["Num"] == tx["Num"] and r["Transaction Type"] == tx["Transaction Type"]:
+            r["Debit"], r["Credit"] = (keyed if r["Debit"] else ZERO), (keyed if r["Credit"] else ZERO)
+    key["injected"].append({"id": "check_transposed", "control": "C07", "entity": "MGMT", "period": "2026-05", "num": tx["Num"],
+                            "amount": str(abs(keyed - true_amt)), "what": f"Check {tx['Num']} cleared at {true_amt}, booked at {keyed}"})
+    missing_dep = next(r for r in gl["WEST"] if r["Account"] == "1000" and r["Num"] == "PT-19-20260515")
+    key["injected"].append({"id": "deposit_never_banked", "control": "C07", "entity": "WEST", "period": "2026-05", "num": missing_dep["Num"],
+                            "amount": str(missing_dep["Debit"]), "what": "Front-desk deposit recorded in the books never reached the bank"})
+    stale = next(r for r in gl["NORTH"] if r["Account"] == "1000" and r["Transaction Type"] == "Bill Payment (Check)"
+                 and r["Date"] == dt.date(2026, 1, 31) and r["Name"].startswith("Guardian"))
+    key["injected"].append({"id": "stale_check", "control": "C07", "entity": "NORTH", "period": "2026-01", "num": stale["Num"],
+                            "amount": str(stale["Credit"]), "what": f"Premium check {stale['Num']} issued January 31 has not cleared by June 30"})
+    payroll_debits = defaultdict(Decimal)
+    for ent, rows in gl.items():
+        for r in rows:
+            if r["Account"] != "1000" or r["Num"].startswith(("OB-", "BF-")):
+                continue
+            amt = r["Debit"] - r["Credit"]
+            if r is tx:
+                amt = -true_amt
+            if r["Num"].startswith("PR-"):           # the payroll provider pulls one debit per entity per pay date
+                payroll_debits[(ent, r["Date"], r["Num"][:11])] += amt
+            elif r["Num"].startswith("PT-"):
+                if r is not missing_dep:
+                    bk(ent, bday(r["Date"] + dt.timedelta(days=rng.choice([1, 1, 2, 3]))), "DEPOSIT", amt)
+            elif r["Memo/Description"] == "835 EFT":
+                bk(ent, bday(r["Date"] + dt.timedelta(days=rng.choice([0, 0, 0, 1]))), f"ACH CREDIT HCCLAIMPMT TRN*1*{r['Num']}", amt)
+            elif r["Transaction Type"] == "Bill Payment (Check)":
+                if r is not stale:
+                    bk(ent, bday(r["Date"] + dt.timedelta(days=rng.randrange(3, 21))), f"CHECK {r['Num']}", amt)
+            elif r["Transaction Type"] == "Bill Payment":
+                bk(ent, bday(r["Date"]), f"ACH DEBIT {r['Name'].upper()} {r['Num']}", amt)
+            elif r["Transaction Type"] == "Transfer":
+                bk(ent, r["Date"], f"BOOK TRANSFER {r['Num']}", amt)
+    for (ent, d, ref), amt in payroll_debits.items():
+        bk(ent, d, f"ACH DEBIT PAYROLL SVC {ref}", amt)
+    nsf_from = next(r for r in gl["EAST"] if r["Account"] == "1000" and r["Num"] == "PT-14-20260315")
+    nsf = q(nsf_from["Debit"] * Decimal("0.03"))
+    bk("EAST", dt.date(2026, 3, 19), "RETURNED DEPOSITED ITEM", -nsf)
+    key["injected"].append({"id": "nsf_unrecorded", "control": "C07", "entity": "EAST", "period": "2026-03", "amount": str(nsf),
+                            "what": "Patient check returned unpaid (NSF); the bank debited the account and the books never recorded it"})
+    opening_bank = {e: Decimal(a) for e, a in opening.items()}
+    (out / "bank").mkdir(parents=True, exist_ok=True)
+    bank_rows = 0
+    for ent, rows in bank.items():
+        rows = sorted((r for r in rows if r[0] <= END), key=lambda r: (r[0], r[2] < 0, r[3]))
+        bal = opening_bank[ent]
+        with open(out / "bank" / f"{ent.lower()}_operating.csv", "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["Post Date", "Description", "Debit", "Credit", "Balance", "Bank Ref"])
+            for d, desc, amt, ref in rows:
+                bal += amt
+                w.writerow([d.strftime("%m/%d/%Y"), desc, f"{-amt:.2f}" if amt < 0 else "", f"{amt:.2f}" if amt > 0 else "", f"{bal:.2f}", ref])
+        bank_rows += len(rows)
+
     # ---- write the QuickBooks-style exports ----------------------------------------------------------
     for ent, rows in gl.items():
         rows.sort(key=lambda r: (r["Account"], r["Date"], r["Num"]))
@@ -362,7 +458,8 @@ def main():
            "5000": "Provider Compensation", "5010": "Clinical Staff Compensation", "5020": "Support Staff Compensation",
            "5050": "Benefits and Payroll Taxes", "5500": "Corporate Compensation", "5100": "Medical Supplies",
            "5150": "Lab Costs", "6000": "Occupancy", "6100": "Occupancy", "6200": "Technology", "6300": "General and Admin",
-           "6400": "Marketing", "6500": "Insurance", "6600": "Depreciation", "6700": "Intercompany Expense", "6800": "General and Admin"}
+           "6400": "Marketing", "6500": "Insurance", "6600": "Depreciation", "6700": "Intercompany Expense", "6800": "General and Admin",
+           "6900": "General and Admin"}
     mapping = [{"version": "1", "account": a_, "pnl_line": l_, "effective_from": "2025-07-01", "effective_to": "", "decided_on": "2025-06-15"}
                for a_, l_ in pnl.items()]
     mapping += [{"version": "2", "account": a_, "pnl_line": ("Revenue Cycle Cost" if a_ == "6300" else l_), "effective_from": "2025-07-01",
@@ -404,7 +501,7 @@ def main():
     write("budget_fy2026.csv", budget)
     (out / "answer_key.json").write_text(json.dumps(key, indent=2) + "\n")
     print(f"GL rows: {sum(len(v) for v in gl.values()):,} across {len(gl)} entities; payroll rows {len(payroll):,}; "
-          f"AP bills {len(bills):,}; budget rows {len(budget):,}; injected {len(key['injected'])} problems -> {out}")
+          f"AP bills {len(bills):,}; bank rows {bank_rows:,}; budget rows {len(budget):,}; injected {len(key['injected'])} problems -> {out}")
 
 
 if __name__ == "__main__":

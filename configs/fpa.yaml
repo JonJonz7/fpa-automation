@@ -29,3 +29,16 @@ owners:                                              # who explains a variance o
   Depreciation: Controller
   Intercompany Revenue: Controller
   Intercompany Expense: Controller
+bank_rec:
+  account: "1000"
+  opening_entries: "OB-%"          # GL lines that are the reconciled opening position, not bank activity
+  deposit_clear_days: 7            # a deposit not on the bank by then is an exception
+  stale_check_days: 90
+  date_window_days: 10             # unreferenced items match on amount within this many days
+  references:                      # bank description -> the GL Num it carries
+    - 'TRN\*1\*(\w+)'
+    - '(PR-\d{8})'
+    - '(ICS-\w+-\d{6})'
+    - '(PAY-B\d+)'
+    - '^CHECK (\d+)'
+  gl_reference: '^(PR-\d{8})'     # payroll books one line per clinic; the provider pulls one debit per entity

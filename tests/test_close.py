@@ -20,7 +20,7 @@ def test_data_tests_pass_and_no_adapter_warnings(closed):
 def test_same_bytes_load_once(closed, cfg):
     con, _ = closed
     rep = ingest(cfg, con)
-    assert rep["loaded"] == [] and len(rep["skipped_same_bytes"]) == 18
+    assert rep["loaded"] == [] and len(rep["skipped_same_bytes"]) == 23
 
 
 @pytest.mark.parametrize("key,cid", [("missing_charge_batch", "C02"), ("intercompany_mismatch", "C05"), ("duplicate_bill", "C09"),
@@ -34,7 +34,7 @@ def test_every_planted_problem_is_caught_with_its_amount(closed, answer_key, key
 
 def test_controls_raise_nothing_unplanted(closed):
     con, _ = closed
-    assert {c for (c,) in con.execute("SELECT DISTINCT control_id FROM ops.exceptions").fetchall()} == {"C01", "C02", "C04", "C05", "C06", "C09"}
+    assert {c for (c,) in con.execute("SELECT DISTINCT control_id FROM ops.exceptions").fetchall()} == {"C01", "C02", "C04", "C05", "C06", "C07", "C09"}
     assert len(exc(con, "C01")) == 1 and len(exc(con, "C02")) == 1 and len(exc(con, "C05")) == 1
 
 
@@ -124,7 +124,36 @@ def test_masking_by_role():
 def test_pack_sheets_formulas_sources_and_masking(closed):
     _, r = closed
     wb = openpyxl.load_workbook(r["pack"])
-    assert {"Summary", "P&L vs Budget", "Revenue Bridge", "13-Week Cash", "Exceptions", "Sources"} <= set(wb.sheetnames)
+    assert {"Summary", "P&L vs Budget", "Revenue Bridge", "13-Week Cash", "Bank Rec", "Exceptions", "Sources"} <= set(wb.sheetnames)
     assert str(wb["P&L vs Budget"]["D2"].value).startswith("=B2-C2")
     assert wb["Sources"].max_row > 20
     assert all(str(c.value).startswith("****") for c in wb["Vendors"]["C"][1:])
+
+
+@pytest.mark.parametrize("key", ["bank_fee_unbooked", "check_transposed", "deposit_never_banked", "stale_check", "nsf_unrecorded"])
+def test_bank_rec_finds_each_planted_problem(closed, answer_key, key):
+    con, _ = closed
+    k = answer_key[key]
+    hits = [e for e in exc(con, "C07") if e[0] == k["entity"] and e[1] == k["period"] and abs(abs(e[2]) - Decimal(k["amount"])) < Decimal("0.01")]
+    assert len(hits) == 1, exc(con, "C07")
+
+
+def test_bank_rec_raises_nothing_unplanted_and_every_month_proves(closed, answer_key):
+    con, _ = closed
+    assert len(exc(con, "C07")) == sum(1 for k in answer_key.values() if k["control"] == "C07")
+    assert con.execute("SELECT count(*) FROM marts.bank_rec WHERE unexplained <> 0").fetchone()[0] == 0
+    assert con.execute("SELECT count(*) FROM marts.bank_rec").fetchone()[0] == 5 * 12
+    assert "transposition" in next(e[3] for e in exc(con, "C07") if e[0] == "MGMT")
+
+
+def test_bank_rec_proof_catches_a_broken_statement(closed, cfg):
+    from fpa import bankrec
+    con, _ = closed
+    con.execute("CREATE TEMP TABLE bank_backup AS SELECT * FROM stg.bank")
+    try:
+        con.execute("DELETE FROM stg.bank WHERE rowid = (SELECT min(rowid) FROM stg.bank WHERE entity = 'WEST' AND description = 'DEPOSIT' AND post_date > '2026-02-01')")
+        r = bankrec.reconcile(con, cfg)
+        assert any("does not foot" in e["what"] for e in r["exceptions"])
+    finally:
+        con.execute("DELETE FROM stg.bank")
+        con.execute("INSERT INTO stg.bank SELECT * FROM bank_backup")

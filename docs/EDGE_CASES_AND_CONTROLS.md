@@ -8,6 +8,7 @@
 | C04 | Journal created more than 8 days after the period it is dated in | Create date vs. transaction date | Reopen the period; it makes a new forecast version instead |
 | C05 | Management fee receivable differs from the affiliates' payables | Both sides by month | Book the true-up |
 | C06 | Mapping version change moves amounts between P&L lines | Restated amount per line | Choose the mapping (the Controller approves) |
+| C07 | Bank item not in the books (fee, returned check); books and bank differ on the same check (difference divisible by 9 is flagged as a likely transposition); deposit not on the bank after 7 days; check outstanding over 90 days; any month-end difference left unexplained; a statement whose running balance does not foot | Bank and GL source lines for each item | Book the entry, void a check, or contact a payee |
 | C09 | Duplicate bill; vendor bank account changed without callback | Bill dates; who changed it | Block a payment (AP and Treasury hold it) |
 
 Other edge cases the build handles:

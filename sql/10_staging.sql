@@ -58,3 +58,11 @@ FROM raw.recon_breaks WHERE load_id = (SELECT max(load_id) FROM raw.recon_breaks
 CREATE OR REPLACE TABLE stg.recon_payment_lag AS
 SELECT party AS payer, service_month, days_bucket, paid_amount::DECIMAL(18,2) AS paid_amount, share_of_paid::DECIMAL(9,4) AS share
 FROM raw.recon_payment_lag WHERE load_id = (SELECT max(load_id) FROM raw.recon_payment_lag);
+
+CREATE OR REPLACE TABLE stg.bank AS
+WITH latest AS (SELECT source_file, max(load_id) AS load_id FROM raw.bank GROUP BY 1)
+SELECT b.entity, strptime(post_date, '%m/%d/%Y')::DATE AS post_date, description,
+       coalesce(nullif(credit, '')::DECIMAL(18,2), 0) - coalesce(nullif(debit, '')::DECIMAL(18,2), 0) AS amount,
+       balance::DECIMAL(18,2) AS balance, bank_ref, b.source_file, b.source_line,
+       b.source_file || ':' || b.source_line AS evidence_id
+FROM raw.bank b JOIN latest l USING (source_file, load_id);

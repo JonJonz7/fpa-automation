@@ -84,6 +84,21 @@ def ingest(cfg, con) -> dict:
                     "class, memo, debit::DECIMAL(18,2), credit::DECIMAL(18,2), create_date, source_file, source_line FROM gl_df")
         con.unregister("gl_df")
         report["loaded"].append(f.name)
+    con.execute("""CREATE TABLE IF NOT EXISTS raw.bank (load_id INTEGER, entity VARCHAR, post_date VARCHAR, description VARCHAR,
+                   debit VARCHAR, credit VARCHAR, balance VARCHAR, bank_ref VARCHAR, source_file VARCHAR, source_line INTEGER)""")
+    for f in sorted((src / "bank").glob("*_operating.csv")):
+        digest = sha256(f)
+        if _seen(con, "bank", digest):
+            report["skipped_same_bytes"].append(f.name)
+            continue
+        entity = f.name.split("_")[0].upper()
+        if entity not in cfg["entities"]:
+            raise ValueError(f"{f.name}: unknown entity {entity}")
+        n = con.execute(f"SELECT count(*) FROM read_csv('{f}', all_varchar=true, header=true)").fetchone()[0]
+        load_id = _register(con, "bank", f, n, digest)
+        con.execute(f"""INSERT INTO raw.bank SELECT {load_id}, '{entity}', "Post Date", Description, Debit, Credit, Balance, "Bank Ref",
+                        '{f.name}', row_number() OVER () + 1 FROM read_csv('{f}', all_varchar=true, header=true)""")
+        report["loaded"].append(f.name)
     for name in CSV_SOURCES:
         f = src / f"{name}.csv"
         digest = sha256(f)

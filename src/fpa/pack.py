@@ -87,6 +87,16 @@ def write(con, r, out: Path, role="manager", actor="manager.m"):
            [[w["week_start"]] + [w[k] for k in cats] for w in c["weeks"]], range(2, 9), [14] + [18] * 7)
     wb["13-Week Cash"].cell(row=17, column=1, value="Assumptions: " + "; ".join(c["assumptions"]))
 
+    me = con.execute("SELECT max(month_end) FROM marts.bank_rec").fetchone()[0]
+    rec = con.execute("""SELECT entity, bank_balance, deposits_in_transit, outstanding_payments, bank_items_not_in_books, book_errors,
+                         book_balance FROM marts.bank_rec WHERE month_end = ? ORDER BY entity""", [me]).fetchall()
+    ws = _sheet(wb, "Bank Rec", ["Entity", "Bank balance", "+ Deposits in transit", "+ Outstanding payments", "- Bank items not in books",
+                                 "+ Book errors", "Book balance", "Unexplained"], [], range(2, 9), [10, 16, 20, 22, 24, 14, 16, 14])
+    for i, row in enumerate(rec, start=2):
+        ws.append([row[0]] + [float(x) for x in row[1:]] + [f"=G{i}-(B{i}+C{i}+D{i}-E{i}+F{i})"])
+        for c in "BCDEFGH":
+            ws[f"{c}{i}"].number_format = MONEY
+    ws.cell(row=len(rec) + 3, column=1, value=f"Month end {me}. Unexplained must be zero; items are in marts.bank_rec_items with source lines.")
     ex = con.execute("SELECT control_id, severity, owner, entity, period, amount, what, route, status FROM ops.exceptions ORDER BY 1, 5").fetchall()
     _sheet(wb, "Exceptions", ["Control", "Severity", "Owner", "Entity", "Period", "Amount", "What", "Route", "Status"],
            [list(x) for x in ex], (6,), [9, 9, 22, 9, 12, 14, 80, 40, 9])
