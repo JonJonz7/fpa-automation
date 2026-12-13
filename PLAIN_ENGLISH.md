@@ -30,7 +30,7 @@ Once a month, someone has to check that all these places **agree with each other
 | C04 | Did anyone sneak an entry in after the month was "closed"? (A rent bill was added 12 days late. It caught that.) |
 | C05 | When one part of the company charges another part, do both sides write down the same amount? ($5,000 was missing. Caught.) |
 | C06 | If someone changes how money is grouped, does the report show what moved? |
-| C07 | Does the money in the books match the money in the bank? (It caught a lost $8,246 deposit, a bounced check, a missing bank fee, a check typed wrong by $36, and a check nobody cashed for 120 days.) |
+| C07 | Does the money in the books match the money in the bank? (It caught a lost $8,246 deposit, a bounced check, a missing bank fee, a check typed wrong by $36, and a check nobody cashed for five months.) |
 | C08 | Does the list of unpaid bills match the "bills owed" total in the books? |
 | C09 | Was any bill entered twice? Did anyone change where a supplier gets paid without double-checking? (Both happened. Both were caught.) |
 | C10 | Did any number jump a lot from last month? If so, the person in charge of it has to explain why. |
