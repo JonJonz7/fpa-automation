@@ -1,0 +1,10 @@
+[project]
+name = "fpa-automation"
+version = "0.1.0"
+description = "FP&A automation for a multi-clinic group: actuals, reconciliation, variance, forecast, cash, grounded commentary."
+requires-python = ">=3.11"
+dependencies = ["duckdb>=1.0", "pyyaml>=6", "openpyxl>=3", "pydantic>=2", "pandas>=2"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
