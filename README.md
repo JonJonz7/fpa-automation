@@ -1,8 +1,49 @@
 # FP&A automation for a multi-clinic group
 
-A month-end FP&A cycle for a fictional urgent-care group: four clinic entities plus a management company, 20 clinics, fiscal year July to June. It loads messy source exports, ties them out, explains the budget variance, versions the forecast, projects 13 weeks of cash and writes commentary. Every number in that commentary is checked against the computed facts. A preparer, a reviewer and an approver (three different people) sign off each forecast, and a person decides every fix.
+**A month-end finance close that runs in seconds: it ties the books out, reconciles the bank, explains the budget variance, forecasts cash, and writes commentary in which every number is checked and every figure traces to the ledger line it came from.** It is built on synthetic data for a fictional 20-clinic urgent-care group.
 
-It reads the output contract of the companion [reconciliation engine](../recon-engine). That gives it two things the general ledger does not have: what payers actually denied, underpaid and left unpaid, and how many days each payer takes to pay.
+> **In plain English.** A company keeps its money records in many places: the main books, the bank, payroll, bills from suppliers, and the patient billing system. Every month someone has to check that all of these agree, find what is wrong, and explain to the bosses how the month went compared with the plan. That often takes a finance team days of work. This project does the checking and the math automatically, in about ten seconds. It points to every problem it finds and says who should fix it. People still decide what to do. More in [PLAIN_ENGLISH.md](PLAIN_ENGLISH.md).
+
+### Headline results (synthetic data with planted problems)
+
+| | |
+|---|---|
+| Ledger rows checked | 33,236 across 5 companies; 5,552 bank lines in 3 bank-file formats |
+| Planted problems found | 12 of 12, plus the 3 AP side effects they cause; nothing flagged that was not planted |
+| Bank reconciliation | 60 of 60 month ends prove to $0.00 unexplained |
+| Revenue reserve check | $1.51M of denials and underpayments measured vs. a $1.66M reserve: $156K for the Controller to review |
+| Forecast accuracy | December forecast off 4.5% (WAPE); March off 8.5% (the miss is explained in [GAPS.md](GAPS.md)) |
+| Tests | 56 automated tests; the same inputs always give the same results |
+
+The planted problems and the checks were written by the same person, so these results show the design works. They do not show what it would find in a real company's books.
+
+![Revenue beat budget by $2.42M: volume +$1.40M, payer mix −$3K, price and other +$1.02M](docs/img/revenue_bridge.svg)
+
+![13-week cash forecast: week-end cash never falls below $3.56M](docs/img/cash_13_weeks.svg)
+
+**Every number traces to its source.** Asking why North's March rent ran $17,600 over budget:
+
+```
+$ fpa drill --line Occupancy --period 2026-03 --entity NORTH --rows 2
+Occupancy 2026-03 NORTH: actual 114,800.00  budget 97,200.00  variance 17,600.00
+  NORTH  6000 2026-03     102,000.00     7 rows  north_general_ledger.csv:9104-9110
+  NORTH  6100 2026-03      12,800.00     6 rows  north_general_ledger.csv:9179-9184
+  largest source rows:
+    north_general_ledger.csv:9110  2026-03-31 ACR-2026-03-RENT  Hartwell Properties  CAM true-up accrual  18,000.00
+```
+
+The answer is an $18,000 rent accrual entered twelve days after the month closed. The system had already flagged it as a late journal (C04) and as an accrual posted to the AP control account (C08).
+
+The companion [reconciliation engine](https://github.com/JonJonz7/recon-engine) supplies two things the books do not have: what insurers actually denied and underpaid, and how long each one takes to pay.
+
+## Run it
+
+```
+git clone https://github.com/JonJonz7/recon-engine && git clone https://github.com/JonJonz7/fpa-automation
+cd recon-engine && make data run && cd ../fpa-automation
+pip install duckdb pyyaml openpyxl pandas
+make demo        # generate the books, close the month, sign-offs, drill, audit check
+```
 
 ## What one run does (`make demo`, about 11 seconds on an Intel Mac with 8 GB of RAM)
 

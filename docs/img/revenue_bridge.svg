@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 250" width="720" height="250" role="img" aria-label="Net revenue vs budget, explained by volume, payer mix, and price">
+<style>
+  .bg{fill:#ffffff} .t1{fill:#191919} .t2{fill:#666666} .grid{stroke:#e6e6e6} .axis{stroke:#bdbdbd}
+  .fav{fill:#257de0} .unf{fill:#ec4647} .line{stroke:#257de0;fill:none} .dot{fill:#257de0;stroke:#ffffff}
+  @media (prefers-color-scheme: dark){ .bg{fill:#191919} .t1{fill:#efefef} .t2{fill:#9c9c9c} .grid{stroke:#2e2e2e}
+    .axis{stroke:#555555} .fav{fill:#338ced} .unf{fill:#eb6263} .line{stroke:#338ced} .dot{fill:#338ced;stroke:#191919} }
+  text{font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif}
+</style>
+<rect class="bg" width="720" height="250" rx="8"/>
+<text class="t1" x="20" y="32" font-size="18" font-weight="600">Revenue beat budget by $2.42M</text>
+<text class="t2" x="20" y="54" font-size="13">Budget $23.65M → actual $26.06M, FY2026. What caused the difference:</text>
+<text class="t1" x="178" y="97" font-size="13" text-anchor="end">Volume (more visits)</text>
+<rect class="fav" x="395.0" y="82" width="205.0" height="22" rx="4"><title>Volume (more visits): +$1.40M</title></rect>
+<text class="t1" x="608.0" y="98" font-size="13" text-anchor="start">+$1.40M</text>
+<text class="t1" x="178" y="143" font-size="13" text-anchor="end">Payer mix</text>
+<rect class="unf" x="393.0" y="128" width="2.0" height="22" rx="4"><title>Payer mix: −$3K</title></rect>
+<text class="t1" x="385.0" y="144" font-size="13" text-anchor="end">−$3K</text>
+<text class="t1" x="178" y="189" font-size="13" text-anchor="end">Price and other</text>
+<rect class="fav" x="395.0" y="174" width="148.9" height="22" rx="4"><title>Price and other: +$1.02M</title></rect>
+<text class="t1" x="551.9" y="190" font-size="13" text-anchor="start">+$1.02M</text>
+<line class="axis" x1="395.0" x2="395.0" y1="74" y2="216" stroke-width="1"/>
+<text class="t2" x="20" y="234" font-size="12">Blue raised revenue, red lowered it. The three bars add up exactly to the gap.</text></svg>

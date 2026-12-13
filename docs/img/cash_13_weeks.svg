@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" width="720" height="300" role="img" aria-label="13-week cash forecast, week-end bank balance">
+<style>
+  .bg{fill:#ffffff} .t1{fill:#191919} .t2{fill:#666666} .grid{stroke:#e6e6e6} .axis{stroke:#bdbdbd}
+  .fav{fill:#257de0} .unf{fill:#ec4647} .line{stroke:#257de0;fill:none} .dot{fill:#257de0;stroke:#ffffff}
+  @media (prefers-color-scheme: dark){ .bg{fill:#191919} .t1{fill:#efefef} .t2{fill:#9c9c9c} .grid{stroke:#2e2e2e}
+    .axis{stroke:#555555} .fav{fill:#338ced} .unf{fill:#eb6263} .line{stroke:#338ced} .dot{fill:#338ced;stroke:#191919} }
+  text{font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif}
+</style>
+<rect class="bg" width="720" height="300" rx="8"/>
+<text class="t1" x="20" y="32" font-size="18" font-weight="600">Week-end cash never falls below $3.56M in the next 13 weeks</text>
+<text class="t2" x="20" y="54" font-size="13">Week-end bank balance, starting from the real bank balance on June 30, 2026 ($3.32M)</text>
+<line class="grid" x1="70" x2="690" y1="250.0" y2="250.0" stroke-width="1"/>
+<text class="t2" x="62" y="254.0" font-size="11" text-anchor="end">$3.25M</text>
+<line class="grid" x1="70" x2="690" y1="214.0" y2="214.0" stroke-width="1"/>
+<text class="t2" x="62" y="218.0" font-size="11" text-anchor="end">$3.50M</text>
+<line class="grid" x1="70" x2="690" y1="178.0" y2="178.0" stroke-width="1"/>
+<text class="t2" x="62" y="182.0" font-size="11" text-anchor="end">$3.75M</text>
+<line class="grid" x1="70" x2="690" y1="142.0" y2="142.0" stroke-width="1"/>
+<text class="t2" x="62" y="146.0" font-size="11" text-anchor="end">$4.00M</text>
+<line class="grid" x1="70" x2="690" y1="106.0" y2="106.0" stroke-width="1"/>
+<text class="t2" x="62" y="110.0" font-size="11" text-anchor="end">$4.25M</text>
+<line class="grid" x1="70" x2="690" y1="70.0" y2="70.0" stroke-width="1"/>
+<text class="t2" x="62" y="74.0" font-size="11" text-anchor="end">$4.50M</text>
+<polyline class="line" points="70.0,121.9 121.7,191.6 173.3,183.1 225.0,168.4 276.7,185.5 328.3,205.0 380.0,142.8 431.7,167.5 483.3,161.0 535.0,187.0 586.7,126.7 638.3,145.5 690.0,99.2" stroke-width="2" stroke-linejoin="round"/>
+<circle class="dot" cx="70.0" cy="121.9" r="3" stroke-width="2"><title>Week of 2026-07-01: $4.14M</title></circle>
+<text class="t2" x="70.0" y="268" font-size="11" text-anchor="middle">07-01</text>
+<circle class="dot" cx="121.7" cy="191.6" r="3" stroke-width="2"><title>Week of 2026-07-08: $3.66M</title></circle>
+<circle class="dot" cx="173.3" cy="183.1" r="3" stroke-width="2"><title>Week of 2026-07-15: $3.71M</title></circle>
+<text class="t2" x="173.3" y="268" font-size="11" text-anchor="middle">07-15</text>
+<circle class="dot" cx="225.0" cy="168.4" r="3" stroke-width="2"><title>Week of 2026-07-22: $3.82M</title></circle>
+<circle class="dot" cx="276.7" cy="185.5" r="3" stroke-width="2"><title>Week of 2026-07-29: $3.70M</title></circle>
+<text class="t2" x="276.7" y="268" font-size="11" text-anchor="middle">07-29</text>
+<circle class="dot" cx="328.3" cy="205.0" r="5" stroke-width="2"><title>Week of 2026-08-05: $3.56M</title></circle>
+<circle class="dot" cx="380.0" cy="142.8" r="3" stroke-width="2"><title>Week of 2026-08-12: $3.99M</title></circle>
+<text class="t2" x="380.0" y="268" font-size="11" text-anchor="middle">08-12</text>
+<circle class="dot" cx="431.7" cy="167.5" r="3" stroke-width="2"><title>Week of 2026-08-19: $3.82M</title></circle>
+<circle class="dot" cx="483.3" cy="161.0" r="3" stroke-width="2"><title>Week of 2026-08-26: $3.87M</title></circle>
+<text class="t2" x="483.3" y="268" font-size="11" text-anchor="middle">08-26</text>
+<circle class="dot" cx="535.0" cy="187.0" r="3" stroke-width="2"><title>Week of 2026-09-02: $3.69M</title></circle>
+<circle class="dot" cx="586.7" cy="126.7" r="3" stroke-width="2"><title>Week of 2026-09-09: $4.11M</title></circle>
+<text class="t2" x="586.7" y="268" font-size="11" text-anchor="middle">09-09</text>
+<circle class="dot" cx="638.3" cy="145.5" r="3" stroke-width="2"><title>Week of 2026-09-16: $3.98M</title></circle>
+<circle class="dot" cx="690.0" cy="99.2" r="3" stroke-width="2"><title>Week of 2026-09-23: $4.30M</title></circle>
+<text class="t2" x="690.0" y="268" font-size="11" text-anchor="middle">09-23</text>
+<text class="t1" x="328.3" y="227.0" font-size="12" text-anchor="middle">Lowest: $3.56M (week of 2026-08-05)</text>
+<text class="t2" x="20" y="290" font-size="12">Week starting (month-day). Deposits the bank never received are not counted.</text></svg>

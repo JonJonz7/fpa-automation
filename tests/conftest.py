@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def cfg(tmp_path_factory):
     base = yaml.safe_load((ROOT / "configs/fpa.yaml").read_text())
     base["sources"] = str(ROOT / "data/sources")
+    base["recon_contract"] = str(Config.load(ROOT / "configs/fpa.yaml").path("recon_contract"))
     base["warehouse"] = str(tmp_path_factory.mktemp("wh") / "fpa.duckdb")
     p = tmp_path_factory.mktemp("cfg") / "fpa.yaml"
     p.write_text(yaml.safe_dump(base))

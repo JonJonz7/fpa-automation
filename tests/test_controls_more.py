@@ -17,6 +17,7 @@ from fpa.pipeline import build
 from fpa.warehouse import Config, ingest_csv
 
 ROOT = Path(__file__).resolve().parents[1]
+RECON = ROOT.parent / "recon-engine"           # sibling clone
 
 
 def exc(con, cid):
@@ -147,8 +148,8 @@ def test_same_inputs_give_identical_results(closed, cfg, tmp_path):
 
 def test_same_seed_gives_identical_files(tmp_path):
     def gen(out):
-        subprocess.run([sys.executable, str(ROOT / "data/generators/company.py"), "--recon-data", "/Volumes/SSD/dev/recon-engine/data/healthcare",
-                        "--recon-src", "/Volumes/SSD/dev/recon-engine/src", "--out", str(out)], check=True, capture_output=True)
+        subprocess.run([sys.executable, str(ROOT / "data/generators/company.py"), "--recon-data", str(RECON / "data/healthcare"),
+                        "--recon-src", str(RECON / "src"), "--out", str(out)], check=True, capture_output=True)
         return {str(f.relative_to(out)): hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(out.rglob("*")) if f.is_file()}
     a = gen(tmp_path / "a")
     assert a == gen(tmp_path / "b") and len(a) > 500

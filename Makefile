@@ -1,4 +1,4 @@
-RECON ?= /Volumes/SSD/dev/recon-engine
+RECON ?= ../recon-engine
 PY = PYTHONPATH=src python3
 
 data:            ## company books from the reconciliation engine's healthcare sources

@@ -2,7 +2,7 @@ company: Urgent Care Group (fictional)
 fiscal_year_start_month: 7
 as_of: "2026-06-30"
 sources: ../data/sources
-recon_contract: /Volumes/SSD/dev/recon-engine/out/healthcare/contract      # pinned: major version 1
+recon_contract: ../../recon-engine/out/healthcare/contract      # sibling clone of recon-engine; pinned: major version 1
 recon_contract_major: 1
 warehouse: ../warehouse/fpa.duckdb
 mapping_version: 2
