@@ -15,7 +15,7 @@ It reads the output contract of the companion [reconciliation engine](../recon-e
 | Forecast | Drivers from trailing actuals | Immutable versions, scenarios, a 5x5 sensitivity table and accuracy (WAPE, MAE, bias) |
 | Cash | Reconciled bank balance, the payment-lag contract, open AP, payroll calendar | 13-week cash forecast that opens on money actually in the bank, with a bank-to-book bridge |
 | Commentary | The facts above | Templated sentences. A number guard drops any sentence containing a figure that is not in the facts. |
-| Bank rec | 265 daily BAI2 bank files covering 5 accounts (5,552 lines, one day re-sent by the bank); CSV exports also supported | Every entity and month end proved to zero; items needing action routed |
+| Bank rec | 265 daily bank statement files covering 5 accounts (5,552 lines, one day re-sent by the bank), as BAI2 or ISO 20022 camt.053; CSV exports also supported | Every entity and month end proved to zero; items needing action routed |
 | Pack | All of the above | `out/management_pack_2026-06.xlsx`. Variances are live formulas. A Sources sheet carries file hashes. Bank fields are masked by role. |
 
 ## Results on the synthetic company (33,118 GL rows, FY2026)
@@ -42,7 +42,7 @@ It reads the output contract of the companion [reconciliation engine](../recon-e
 ```
 make data     # generate the company's books (needs the reconciliation engine's healthcare data)
 make close    # full cycle and Excel pack
-make test     # 34 tests
+make test     # 45 tests
 make demo     # clean, generate, close; self-approval refused; second-person approval; audit-chain check
 ```
 

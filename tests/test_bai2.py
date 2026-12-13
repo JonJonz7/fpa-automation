@@ -8,7 +8,7 @@ import yaml
 from fpa import bankrec
 from fpa.adapters import bai2
 from fpa.models import run_models
-from fpa.warehouse import Config, _ingest_bai2, connect, ingest
+from fpa.warehouse import Config, _ingest_statements, connect, ingest
 
 GOOD = """01,999999999,UCGTREAS,260318,0600,26031701,,,2/
 02,UCGTREAS,999999999,1,260317,2400,USD,2/
@@ -53,13 +53,13 @@ def test_a_file_failing_its_totals_is_not_loaded(tmp_path):
     con.execute("CREATE SCHEMA raw")
     con.execute("CREATE TABLE raw.manifest (source VARCHAR, file VARCHAR, sha256 VARCHAR, rows BIGINT, loaded_at_utc TIMESTAMP, load_id INTEGER)")
     rep = {"loaded": [], "skipped_same_bytes": [], "warnings": []}
-    _ingest_bai2({"bank_accounts": {"4410028811": "NORTH"}}, con, tmp_path, rep)
+    _ingest_statements({"bank_accounts": {"4410028811": "NORTH"}}, con, tmp_path, rep, "bai2")
     assert rep["loaded"] == ["good.txt"] and rep["warnings"][0].startswith("bad.txt NOT LOADED")
 
 
 def test_resent_day_is_loaded_once_into_staging(closed):
     con, _ = closed
-    raw = con.execute("SELECT count(DISTINCT load_id) FROM raw.bank_bai2 WHERE as_of_date = '2026-02-17'").fetchone()[0]
+    raw = con.execute("SELECT count(DISTINCT load_id) FROM raw.bank_statement_lines WHERE as_of_date = '2026-02-17'").fetchone()[0]
     stg = con.execute("SELECT count(DISTINCT source_file) FROM stg.bank WHERE post_date = '2026-02-17'").fetchone()[0]
     assert raw == 2 and stg == 1
     assert con.execute("SELECT count(*) FROM stg.bank").fetchone()[0] == 5552
@@ -67,14 +67,14 @@ def test_resent_day_is_loaded_once_into_staging(closed):
 
 def test_missing_statement_day_is_an_exception(closed, cfg):
     con, _ = closed
-    con.execute("CREATE TEMP TABLE days_backup AS SELECT * FROM raw.bank_bai2_days")
+    con.execute("CREATE TEMP TABLE days_backup AS SELECT * FROM raw.bank_statement_days")
     try:
-        con.execute("DELETE FROM raw.bank_bai2_days WHERE account = '4410028837' AND as_of_date = '2026-04-14'")
+        con.execute("DELETE FROM raw.bank_statement_days WHERE account = '4410028837' AND as_of_date = '2026-04-14'")
         r = bankrec.reconcile(con, cfg)
         assert [e["what"] for e in r["exceptions"] if "No bank statement" in e["what"]] == ["No bank statement received for 2026-04-14"]
     finally:
-        con.execute("DELETE FROM raw.bank_bai2_days")
-        con.execute("INSERT INTO raw.bank_bai2_days SELECT * FROM days_backup")
+        con.execute("DELETE FROM raw.bank_statement_days")
+        con.execute("INSERT INTO raw.bank_statement_days SELECT * FROM days_backup")
 
 
 def test_bai2_and_csv_exports_give_the_same_bank_rec(closed, cfg, tmp_path):

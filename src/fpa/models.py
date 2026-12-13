@@ -29,17 +29,18 @@ SELECT b.entity, strptime(post_date, '%m/%d/%Y')::DATE AS post_date, description
 FROM raw.bank b JOIN latest l USING (source_file, load_id)"""
 
 # one statement per account and day: the latest file the bank created for it wins (re-sends and corrections)
-BANK_BAI2 = """
+BANK_STATEMENTS = """
 WITH latest AS (SELECT account, as_of_date, arg_max(load_id, (file_created, load_id)) AS load_id
-                FROM raw.bank_bai2_days GROUP BY 1, 2)
+                FROM raw.bank_statement_days WHERE format = '{fmt}' GROUP BY 1, 2)
 SELECT a.entity, b.as_of_date AS post_date, b.description, b.amount, b.balance, b.bank_ref, b.source_file, b.source_line,
        b.source_file || ':' || b.source_line AS evidence_id,
        row_number() OVER (ORDER BY a.entity, b.as_of_date, b.source_line) AS seq
-FROM raw.bank_bai2 b JOIN latest l USING (account, as_of_date, load_id) JOIN raw.bank_accounts a USING (account)"""
+FROM raw.bank_statement_lines b JOIN latest l USING (account, as_of_date, load_id) JOIN raw.bank_accounts a USING (account)"""
 
 
 def run_models(con, cfg):
-    params = {"bank_staging": BANK_BAI2 if cfg.get("bank_source", "csv") == "bai2" else BANK_CSV,"mapping_version": int(cfg["mapping_version"]), "materiality_abs": float(cfg["materiality"]["absolute"]),
+    src = cfg.get("bank_source", "csv")
+    params = {"bank_staging": BANK_CSV if src == "csv" else BANK_STATEMENTS.replace("{fmt}", src),"mapping_version": int(cfg["mapping_version"]), "materiality_abs": float(cfg["materiality"]["absolute"]),
               "materiality_pct": float(cfg["materiality"]["percent"])}
     for f in sorted(SQL.glob("*.sql")):
         con.execute(f.read_text().format(**params))

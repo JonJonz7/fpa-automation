@@ -166,17 +166,28 @@ def reconcile(con, cfg) -> dict:
         exc.append({"entity": x["entity"], "period": x["date"].replace(day=1), "amount": None, "severity": "high",
                     "what": f"Bank statement balance does not foot at {x['evidence']}", "route": "Request a new statement export",
                     "evidence": [x["evidence"]]})
-    if cfg.get("bank_source", "csv") == "bai2":
-        # BAI2 reports every account every business day, activity or not: a weekday with no statement is a missing file
+    fmt = cfg.get("bank_source", "csv")
+    if fmt != "csv":
+        # statement files report every account every business day, activity or not: a weekday with none is a missing file
         for ent, day in con.execute("""
                 WITH acct AS (SELECT account, entity FROM raw.bank_accounts),
-                     cal AS (SELECT d::DATE AS day FROM range((SELECT min(as_of_date) FROM raw.bank_bai2_days),
+                     cal AS (SELECT d::DATE AS day FROM range((SELECT min(as_of_date) FROM raw.bank_statement_days WHERE format = ?),
                                                                ?::DATE + 1, INTERVAL 1 DAY) t(d) WHERE dayofweek(d) BETWEEN 1 AND 5)
                 SELECT a.entity, c.day FROM acct a CROSS JOIN cal c
-                WHERE NOT EXISTS (SELECT 1 FROM raw.bank_bai2_days b WHERE b.account = a.account AND b.as_of_date = c.day)
-                ORDER BY 1, 2""", [as_of]).fetchall():
+                WHERE NOT EXISTS (SELECT 1 FROM raw.bank_statement_days b WHERE b.format = ? AND b.account = a.account AND b.as_of_date = c.day)
+                ORDER BY 1, 2""", [fmt, as_of, fmt]).fetchall():
             exc.append({"entity": ent, "period": day.replace(day=1), "amount": None, "severity": "high",
                         "what": f"No bank statement received for {day}", "route": "Treasury requests the file from the bank", "evidence": []})
+        # camt.053 numbers each account's statements: a jump in the sequence is a statement never sent, even on a holiday
+        for ent, prev_day, prev_seq, day, seq in con.execute("""
+                WITH s AS (SELECT DISTINCT a.entity, d.as_of_date, d.seq_no FROM raw.bank_statement_days d
+                           JOIN raw.bank_accounts a USING (account) WHERE d.format = ? AND d.seq_no IS NOT NULL),
+                     l AS (SELECT *, lag(as_of_date) OVER w AS prev_day, lag(seq_no) OVER w AS prev_seq FROM s
+                           WINDOW w AS (PARTITION BY entity ORDER BY as_of_date))
+                SELECT entity, prev_day, prev_seq, as_of_date, seq_no FROM l WHERE seq_no <> prev_seq + 1 ORDER BY 1, 4""", [fmt]).fetchall():
+            exc.append({"entity": ent, "period": day.replace(day=1), "amount": None, "severity": "high",
+                        "what": f"Statement sequence jumps from {prev_seq} ({prev_day}) to {seq} ({day}): {seq - prev_seq - 1} statement(s) missing",
+                        "route": "Treasury requests the missing statements from the bank", "evidence": []})
     matched = sum(1 for x in K if x["pair"] is not None)
     return {"recs": recs, "items": items, "exceptions": exc,
             "stats": {"bank_lines": len(K), "book_lines": len(B), "bank_matched": matched,

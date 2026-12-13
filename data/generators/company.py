@@ -162,6 +162,155 @@ def write_bai2(folder: Path, bank, opening, rng) -> int:
     return n_files
 
 
+CAMT_DOMAIN = {   # BAI code -> ISO bank transaction code (domain, family, sub-family)
+    "165": ("PMNT", "RCDT", "ACDT"), "301": ("PMNT", "CNTR", "CDPT"), "475": ("PMNT", "ICHQ", "CCHQ"), "455": ("PMNT", "IDDT", "PMDD"),
+    "206": ("PMNT", "RCDT", "BOOK"), "506": ("PMNT", "ICDT", "BOOK"), "661": ("ACMT", "MDOP", "CHRG"), "555": ("PMNT", "RCHQ", "UPCQ")}
+
+
+def write_camt053(folder: Path, bank, opening, rng) -> int:
+    """ISO 20022 camt.053 end-of-day statements: one message per posting date, one Stmt per account.
+    Realities included: the bank moves from schema version .02 to .08 in January (Sts becomes Sts/Cd, opening balance
+    reported as PRCD instead of OPBD); several 835 EFTs on one day are batch-booked as one entry with per-transaction
+    details; pending (PDNG) memo entries appear on Fridays and never book; some entries carry only the ISO domain code,
+    no BAI proprietary code; returned items carry the reversal indicator; one day is re-sent with a new message id."""
+    import xml.etree.ElementTree as ET
+    folder.mkdir(parents=True, exist_ok=True)
+    by_day = defaultdict(lambda: defaultdict(list))
+    for ent, rows in bank.items():
+        for r in sorted((r for r in rows if r[0] <= END), key=lambda r: (r[0], r[2] < 0, r[3])):
+            by_day[r[0]][ent].append(r)
+    days = sorted(set(by_day) | {START + dt.timedelta(days=i) for i in range((END - START).days + 1)
+                                 if (START + dt.timedelta(days=i)).weekday() < 5})
+    bal, seq, n_files = dict(opening), {e: 0 for e in BANK_ACCOUNTS}, 0
+
+    def sub(parent, tag, text=None, **attrib):
+        e = ET.SubElement(parent, tag, attrib)
+        if text is not None:
+            e.text = str(text)
+        return e
+
+    def amt(parent, tag, value):
+        sub(parent, tag, f"{abs(value):.2f}", Ccy="USD")
+
+    for d in days:
+        v08 = d >= dt.date(2026, 1, 1)
+        ns = "urn:iso:std:iso:20022:tech:xsd:camt.053.001." + ("08" if v08 else "02")
+        created = d + dt.timedelta(days=1)
+        while created.weekday() >= 5:
+            created += dt.timedelta(days=1)
+        doc = ET.Element("Document", xmlns=ns)
+        root = sub(doc, "BkToCstmrStmt")
+        gh = sub(root, "GrpHdr")
+        msg_id = sub(gh, "MsgId", f"STMT{d:%Y%m%d}01")
+        cre = sub(gh, "CreDtTm", f"{created:%Y-%m-%d}T06:00:00")
+        for ent, acct in BANK_ACCOUNTS.items():
+            rows = by_day[d].get(ent, [])
+            seq[ent] += 1
+            st = sub(root, "Stmt")
+            sub(st, "Id", f"{acct}-{d:%Y%m%d}")
+            sub(st, "ElctrncSeqNb", seq[ent])
+            sub(st, "CreDtTm", f"{created:%Y-%m-%d}T06:00:00")
+            ft = sub(st, "FrToDt")
+            sub(ft, "FrDtTm", f"{d}T00:00:00")
+            sub(ft, "ToDtTm", f"{d}T23:59:59")
+            a = sub(st, "Acct")
+            sub(sub(sub(a, "Id"), "Othr"), "Id", acct)
+            sub(a, "Ccy", "USD")
+            o = bal[ent]
+            c = o + sum((r[2] for r in rows), ZERO)
+            bal[ent] = c
+            for code, value in (("PRCD" if v08 else "OPBD", o), ("CLBD", c)):
+                b = sub(st, "Bal")
+                sub(sub(sub(b, "Tp"), "CdOrPrtry"), "Cd", code)
+                amt(b, "Amt", value)
+                sub(b, "CdtDbtInd", "CRDT" if value >= 0 else "DBIT")
+                sub(sub(b, "Dt"), "Dt", (d - dt.timedelta(days=1)) if code == "PRCD" else d)
+            # batch-book same-day 835 EFTs into one entry
+            entries, eft = [], [r for r in rows if r[1].startswith("ACH CREDIT HCCLAIMPMT")]
+            others = [r for r in rows if not r[1].startswith("ACH CREDIT HCCLAIMPMT")]
+            if len(eft) > 1:
+                entries.append(("batch", eft))
+            else:
+                others = eft + others
+            entries += [("single", [r]) for r in others]
+            cr = [sum((r[2] for r in rs), ZERO) for _, rs in entries if sum((r[2] for r in rs), ZERO) > 0]
+            dbs = [-sum((r[2] for r in rs), ZERO) for _, rs in entries if sum((r[2] for r in rs), ZERO) < 0]
+            ts = sub(st, "TxsSummry")
+            t = sub(ts, "TtlNtries")
+            sub(t, "NbOfNtries", len(entries))
+            sub(t, "Sum", f"{sum(cr, ZERO) + sum(dbs, ZERO):.2f}")
+            net = sub(t, "TtlNetNtry")
+            sub(net, "Amt", f"{abs(c - o):.2f}")
+            sub(net, "CdtDbtInd", "CRDT" if c >= o else "DBIT")
+            for tag, xs in (("TtlCdtNtries", cr), ("TtlDbtNtries", dbs)):
+                x = sub(ts, tag)
+                sub(x, "NbOfNtries", len(xs))
+                sub(x, "Sum", f"{sum(xs, ZERO):.2f}")
+            k = 0
+            for kind, rs in entries:
+                k += 1
+                total = sum((r[2] for r in rs), ZERO)
+                code, funds, cust, text = _bai2_detail(rs[0][1], rs[0][2], rs[0][3], ent, rng)
+                n = sub(st, "Ntry")
+                sub(n, "NtryRef", k)
+                amt(n, "Amt", total)
+                sub(n, "CdtDbtInd", "CRDT" if total > 0 else "DBIT")
+                if code == "555":
+                    sub(n, "RvslInd", "true")
+                if v08:
+                    sub(sub(n, "Sts"), "Cd", "BOOK")
+                else:
+                    sub(n, "Sts", "BOOK")
+                sub(sub(n, "BookgDt"), "Dt", d)
+                sub(sub(n, "ValDt"), "Dt", d)
+                sub(n, "AcctSvcrRef", rs[0][3] if kind == "single" else f"B{rs[0][3]}")
+                btc = sub(n, "BkTxCd")
+                dm, fm, sf = CAMT_DOMAIN[code]
+                dom = sub(btc, "Domn")
+                sub(dom, "Cd", dm)
+                f_ = sub(dom, "Fmly")
+                sub(f_, "Cd", fm)
+                sub(f_, "SubFmlyCd", sf)
+                if not (v08 and code in ("301", "661")):      # after the upgrade the bank drops BAI codes on some entries
+                    p_ = sub(btc, "Prtry")
+                    sub(p_, "Cd", code)
+                    sub(p_, "Issr", "BAI")
+                nd = sub(n, "NtryDtls")
+                if kind == "batch":
+                    sub(sub(nd, "Btch"), "NbOfTxs", len(rs))
+                for r in rs:
+                    c2, _, cust2, text2 = _bai2_detail(r[1], r[2], r[3], ent, rng)
+                    tx = sub(nd, "TxDtls")
+                    refs = sub(tx, "Refs")
+                    sub(refs, "AcctSvcrRef", r[3])
+                    if cust2:
+                        sub(refs, "ChqNb", cust2)
+                    if kind == "batch":
+                        amt(sub(sub(tx, "AmtDtls"), "TxAmt"), "Amt", r[2])
+                    if text2:
+                        sub(sub(tx, "RmtInf"), "Ustrd", text2.rstrip("\\"))
+            if d.weekday() == 4:                               # Friday memo-post that never books
+                n = sub(st, "Ntry")
+                sub(n, "NtryRef", "P1")
+                amt(n, "Amt", Decimal(rng.randrange(10000, 900000)) / 100)
+                sub(n, "CdtDbtInd", "CRDT")
+                if v08:
+                    sub(sub(n, "Sts"), "Cd", "PDNG")
+                else:
+                    sub(n, "Sts", "PDNG")
+                sub(sub(n, "BookgDt"), "Dt", d)
+                sub(n, "AddtlNtryInf", "PENDING ACH CREDIT")
+        ET.indent(doc)
+        body = ET.tostring(doc, encoding="unicode")
+        for suffix, mid, hhmm in ([("", "01", "06:00")] + ([("_resend", "02", "09:15")] if d == dt.date(2026, 2, 17) else [])):
+            msg_id.text = f"STMT{d:%Y%m%d}{mid}"
+            cre.text = f"{created:%Y-%m-%d}T{hhmm}:00"
+            (folder / f"camt053_{d:%Y%m%d}{suffix}.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n'
+                                                                     + ET.tostring(doc, encoding="unicode") + "\n")
+            n_files += 1
+    return n_files
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--recon-data", required=True, help="recon-engine/data/healthcare")
@@ -505,6 +654,7 @@ def main():
                 w.writerow([d.strftime("%m/%d/%Y"), desc, f"{-amt:.2f}" if amt < 0 else "", f"{amt:.2f}" if amt > 0 else "", f"{bal:.2f}", ref])
         bank_rows += len(rows)
     bai2_files = write_bai2(out / "bank_bai2", bank, opening_bank, rng)
+    camt_files = write_camt053(out / "bank_camt053", bank, opening_bank, rng)
 
     # ---- write the QuickBooks-style exports ----------------------------------------------------------
     for ent, rows in gl.items():
@@ -593,7 +743,7 @@ def main():
     write("budget_fy2026.csv", budget)
     (out / "answer_key.json").write_text(json.dumps(key, indent=2) + "\n")
     print(f"GL rows: {sum(len(v) for v in gl.values()):,} across {len(gl)} entities; payroll rows {len(payroll):,}; "
-          f"AP bills {len(bills):,}; bank rows {bank_rows:,} (+{bai2_files} BAI2 day files); budget rows {len(budget):,}; injected {len(key['injected'])} problems -> {out}")
+          f"AP bills {len(bills):,}; bank rows {bank_rows:,} (+{bai2_files} BAI2 and {camt_files} camt.053 day files); budget rows {len(budget):,}; injected {len(key['injected'])} problems -> {out}")
 
 
 if __name__ == "__main__":
