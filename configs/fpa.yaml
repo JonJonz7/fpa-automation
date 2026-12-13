@@ -42,3 +42,10 @@ bank_rec:
     - '(PAY-B\d+)'
     - '^CHECK (\d+)'
   gl_reference: '^(PR-\d{8})'     # payroll books one line per clinic; the provider pulls one debit per entity
+bank_source: bai2                  # bai2 (daily prior-day files in sources/bank_bai2) or csv (sources/bank)
+bank_accounts:                     # bank account number -> entity
+  "4410028811": NORTH
+  "4410028829": SOUTH
+  "4410028837": EAST
+  "4410028845": WEST
+  "4410029012": MGMT

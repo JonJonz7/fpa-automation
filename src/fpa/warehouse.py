@@ -11,7 +11,7 @@ from pathlib import Path
 import duckdb
 import yaml
 
-from .adapters import qbo_gl
+from .adapters import bai2, qbo_gl
 
 CSV_SOURCES = ["payroll_register", "ap_bills", "vendors", "vendor_bank_changes", "coa_mapping", "budget_fy2026",
                "budget_drivers", "ehr_visits", "ehr_payer_visits", "ehr_charges_daily", "accounts"]
@@ -86,7 +86,9 @@ def ingest(cfg, con) -> dict:
         report["loaded"].append(f.name)
     con.execute("""CREATE TABLE IF NOT EXISTS raw.bank (load_id INTEGER, entity VARCHAR, post_date VARCHAR, description VARCHAR,
                    debit VARCHAR, credit VARCHAR, balance VARCHAR, bank_ref VARCHAR, source_file VARCHAR, source_line INTEGER)""")
-    for f in sorted((src / "bank").glob("*_operating.csv")):
+    if cfg.get("bank_source", "csv") == "bai2":
+        _ingest_bai2(cfg, con, src, report)
+    for f in ([] if cfg.get("bank_source", "csv") == "bai2" else sorted((src / "bank").glob("*_operating.csv"))):
         digest = sha256(f)
         if _seen(con, "bank", digest):
             report["skipped_same_bytes"].append(f.name)
@@ -128,3 +130,48 @@ def ingest(cfg, con) -> dict:
     report["recon_contract_version"] = meta["version"]
     report["recon_run_id"] = meta["run_id"]
     return report
+
+
+def _ingest_bai2(cfg, con, src, report):
+    """BAI2 day files. A file that fails its control totals is not loaded; the gap then shows up in the bank
+    rec as a statement that does not foot, which is the honest result."""
+    con.execute("""CREATE TABLE IF NOT EXISTS raw.bank_bai2 (load_id INTEGER, file_created TIMESTAMP, file_id VARCHAR, account VARCHAR,
+                   as_of_date DATE, type_code VARCHAR, amount DECIMAL(18,2), bank_ref VARCHAR, customer_ref VARCHAR, text VARCHAR,
+                   description VARCHAR, balance DECIMAL(18,2), source_file VARCHAR, source_line INTEGER)""")
+    con.execute("""CREATE TABLE IF NOT EXISTS raw.bank_bai2_days (load_id INTEGER, file_created TIMESTAMP, account VARCHAR, as_of_date DATE,
+                   opening DECIMAL(18,2), closing DECIMAL(18,2), source_file VARCHAR, source_line INTEGER)""")
+    accounts = {str(k): v for k, v in cfg["bank_accounts"].items()}
+    import pandas as pd
+    tx_rows, day_rows = [], []
+    for f in sorted((src / "bank_bai2").glob("*.txt")):
+        digest = sha256(f)
+        if _seen(con, "bank_bai2", digest):
+            report["skipped_same_bytes"].append(f.name)
+            continue
+        header, txns, days, errors = bai2.parse(f.read_text())
+        unknown = sorted({d["account"] for d in days} - set(accounts))
+        if unknown:
+            errors.append(f"accounts not in config bank_accounts: {unknown}")
+        if errors:
+            report["warnings"] += [f"{f.name} NOT LOADED: {e}" for e in errors]
+            continue
+        load_id = _register(con, "bank_bai2", f, len(txns), digest)
+        tx_rows += [{"load_id": load_id, "file_created": header["created"], "file_id": header["file_id"], **{k: t[k] for k in (
+            "account", "as_of_date", "type_code")}, "amount": str(t["amount"]), "bank_ref": t["bank_ref"], "customer_ref": t["customer_ref"],
+            "text": t["text"], "description": t["description"], "balance": str(t["balance"]), "source_file": f.name, "source_line": t["line"]}
+            for t in txns]
+        day_rows += [{"load_id": load_id, "file_created": header["created"], "account": d["account"], "as_of_date": d["as_of_date"],
+                      "opening": str(d["opening"]), "closing": str(d["closing"]), "source_file": f.name, "source_line": d["line"]} for d in days]
+        report["loaded"].append(f.name)
+    if tx_rows:
+        con.register("bai_df", pd.DataFrame(tx_rows))
+        con.execute("""INSERT INTO raw.bank_bai2 SELECT load_id, file_created, file_id, account, as_of_date, type_code, amount::DECIMAL(18,2),
+                       bank_ref, customer_ref, text, description, balance::DECIMAL(18,2), source_file, source_line FROM bai_df""")
+        con.unregister("bai_df")
+    if day_rows:
+        con.register("bai_days", pd.DataFrame(day_rows))
+        con.execute("""INSERT INTO raw.bank_bai2_days SELECT load_id, file_created, account, as_of_date, opening::DECIMAL(18,2),
+                       closing::DECIMAL(18,2), source_file, source_line FROM bai_days""")
+        con.unregister("bai_days")
+    con.execute("CREATE OR REPLACE TABLE raw.bank_accounts AS SELECT * FROM (VALUES " +
+                ", ".join(f"('{a}', '{e}')" for a, e in accounts.items()) + ") t(account, entity)")

@@ -44,7 +44,7 @@ def reconcile(con, cfg) -> dict:
     book = con.execute(f"""SELECT entity, txn_date, num, amount_natural, evidence_id FROM stg.gl
                            WHERE account = ? AND num NOT LIKE ? ORDER BY entity, txn_date, source_line""",
                        [bc["account"], bc["opening_entries"]]).fetchall()
-    bank = con.execute("SELECT entity, post_date, description, amount, evidence_id, balance FROM stg.bank ORDER BY entity, source_line").fetchall()
+    bank = con.execute("SELECT entity, post_date, description, amount, evidence_id, balance FROM stg.bank ORDER BY seq").fetchall()
     B = [{"side": "book", "entity": e, "date": d, "ref": (gl_ref.match(n).group(1) if gl_ref.match(n) else n), "num": n, "amount": a,
           "evidence": ev, "pair": None} for e, d, n, a, ev in book]
     K = []
@@ -166,6 +166,17 @@ def reconcile(con, cfg) -> dict:
         exc.append({"entity": x["entity"], "period": x["date"].replace(day=1), "amount": None, "severity": "high",
                     "what": f"Bank statement balance does not foot at {x['evidence']}", "route": "Request a new statement export",
                     "evidence": [x["evidence"]]})
+    if cfg.get("bank_source", "csv") == "bai2":
+        # BAI2 reports every account every business day, activity or not: a weekday with no statement is a missing file
+        for ent, day in con.execute("""
+                WITH acct AS (SELECT account, entity FROM raw.bank_accounts),
+                     cal AS (SELECT d::DATE AS day FROM range((SELECT min(as_of_date) FROM raw.bank_bai2_days),
+                                                               ?::DATE + 1, INTERVAL 1 DAY) t(d) WHERE dayofweek(d) BETWEEN 1 AND 5)
+                SELECT a.entity, c.day FROM acct a CROSS JOIN cal c
+                WHERE NOT EXISTS (SELECT 1 FROM raw.bank_bai2_days b WHERE b.account = a.account AND b.as_of_date = c.day)
+                ORDER BY 1, 2""", [as_of]).fetchall():
+            exc.append({"entity": ent, "period": day.replace(day=1), "amount": None, "severity": "high",
+                        "what": f"No bank statement received for {day}", "route": "Treasury requests the file from the bank", "evidence": []})
     matched = sum(1 for x in K if x["pair"] is not None)
     return {"recs": recs, "items": items, "exceptions": exc,
             "stats": {"bank_lines": len(K), "book_lines": len(B), "bank_matched": matched,

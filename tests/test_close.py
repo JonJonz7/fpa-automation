@@ -20,7 +20,7 @@ def test_data_tests_pass_and_no_adapter_warnings(closed):
 def test_same_bytes_load_once(closed, cfg):
     con, _ = closed
     rep = ingest(cfg, con)
-    assert rep["loaded"] == [] and len(rep["skipped_same_bytes"]) == 23
+    assert rep["loaded"] == [] and len(rep["skipped_same_bytes"]) == 18 + 265
 
 
 @pytest.mark.parametrize("key,cid", [("missing_charge_batch", "C02"), ("intercompany_mismatch", "C05"), ("duplicate_bill", "C09"),
@@ -151,7 +151,7 @@ def test_bank_rec_proof_catches_a_broken_statement(closed, cfg):
     con, _ = closed
     con.execute("CREATE TEMP TABLE bank_backup AS SELECT * FROM stg.bank")
     try:
-        con.execute("DELETE FROM stg.bank WHERE rowid = (SELECT min(rowid) FROM stg.bank WHERE entity = 'WEST' AND description = 'DEPOSIT' AND post_date > '2026-02-01')")
+        con.execute("DELETE FROM stg.bank WHERE rowid = (SELECT min(rowid) FROM stg.bank WHERE entity = 'WEST' AND description LIKE 'DEPOSIT%' AND post_date > '2026-02-01')")
         r = bankrec.reconcile(con, cfg)
         assert any("does not foot" in e["what"] for e in r["exceptions"])
     finally:
@@ -162,7 +162,7 @@ def test_bank_rec_proof_catches_a_broken_statement(closed, cfg):
 def test_cash_opens_on_the_bank_balance_and_bridges_to_book(closed):
     con, r = closed
     c = r["cash"]
-    bank = con.execute("""SELECT sum(last_bal) FROM (SELECT entity, arg_max(balance, source_line) AS last_bal FROM stg.bank
+    bank = con.execute("""SELECT sum(last_bal) FROM (SELECT entity, arg_max(balance, seq) AS last_bal FROM stg.bank
                           WHERE post_date <= '2026-06-30' GROUP BY 1)""").fetchone()[0]
     assert c["opening_basis"] == "bank" and c["opening_cash"] == bank
     b = c["opening_bridge"]

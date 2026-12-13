@@ -18,5 +18,6 @@ Other edge cases the build handles:
 - **Intercompany.** The management fee is eliminated in consolidated views. Monthly cash settlement is booked on both sides.
 - **Months with three paydays.** Payroll is forecast per pay run, not per month.
 - **Quarterly insurance premiums.** Insurance is forecast from a trailing 12-month average, not a 3-month one.
+- **BAI2 files.** 88 continuations (text joined exactly, other records joined by field); free text with commas and slashes; funds types Z/0/1/2/V/S/D; implied cents; signed summaries. A file failing any 49/98/99 control total or record count, missing its 99 trailer, or using a type code outside 100-699 is not loaded and is reported. A re-sent day keeps the file the bank created last. A weekday with no statement for an account is an exception.
 - **Bank rec matching.** Reference first (EFT trace, check number, payroll run, transfer id), summed on both sides so one payroll debit matches the six clinic lines it pays; then amount within 10 days for deposits with no reference. Every month end must prove: book balance minus bank balance equals the listed items exactly.
 - **MAPE is not used.** It blows up when an actual is near zero.

@@ -71,6 +71,97 @@ def entity_of(clinic: int) -> str:
     return next(e for e, (_, r) in ENTITIES.items() if clinic in r)
 
 
+BANK_ACCOUNTS = {"NORTH": "4410028811", "SOUTH": "4410028829", "EAST": "4410028837", "WEST": "4410028845", "MGMT": "4410029012"}
+
+
+def _bai2_detail(desc: str, amt: Decimal, ref: str, ent: str, rng):
+    """CSV-style description -> (BAI type code, funds type fields, customer ref, text), the way a US bank reports it."""
+    cents = str(int(abs(amt) * 100))
+    if desc.startswith("ACH CREDIT HCCLAIMPMT"):
+        trn = desc.split("TRN*1*")[1]
+        return "165", [cents, "0"], "", f"CO ID:1{rng.randrange(10**8, 10**9)} ENTRY DESC:HCCLAIMPMT IND NAME:{ENTITIES[ent][0].upper()} TRN*1*{trn}*1{rng.randrange(10**8, 10**9)}\\"
+    if desc == "DEPOSIT":
+        imm = int(cents) // 2
+        return "301", [cents, "S", str(imm), str(int(cents) - imm), "0"], "", f"BRANCH {rng.randrange(100, 999)}"
+    if desc.startswith("CHECK "):
+        return "475", [cents, "Z"], desc.split()[1], ""
+    if desc.startswith("ACH DEBIT PAYROLL SVC"):
+        return "455", [cents, "0"], "", f"ORIG CO NAME:PAYROLL SVC ENTRY DESC:{desc.split()[-1]} IND ID:{ent}"
+    if desc.startswith("ACH DEBIT"):
+        name, ref_ = desc[len("ACH DEBIT "):].rsplit(" ", 1)
+        return "455", [cents, "0"], "", f"ORIG CO NAME:{name}, INC ENTRY DESC:VENDOR PMT REF:{ref_}"
+    if desc.startswith("BOOK TRANSFER"):
+        return ("206" if amt > 0 else "506"), [cents, "V", "", ""], "", f"{desc.split()[-1]} INTERNAL BOOK TRANSFER"
+    if desc == "ACCOUNT ANALYSIS FEE":
+        return "661", [cents, "0"], "", ""
+    if desc == "RETURNED DEPOSITED ITEM":
+        return "555", [cents, "0"], "", "RETURN REASON R01 NSF"
+    raise ValueError(desc)
+
+
+def write_bai2(folder: Path, bank, opening, rng) -> int:
+    """Prior-day BAI2 (version 2): one file per posting date, one group, one 03 per operating account, 16 details,
+    long records wrapped into 88 continuations at 80 characters, control totals and record counts in 49/98/99.
+    One day is re-sent later with a new file id (banks do this)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    by_day = defaultdict(lambda: defaultdict(list))
+    for ent, rows in bank.items():
+        for r in sorted((r for r in rows if r[0] <= END), key=lambda r: (r[0], r[2] < 0, r[3])):
+            by_day[r[0]][ent].append(r)
+    bal = dict(opening)
+    days = sorted(set(by_day) | {START + dt.timedelta(days=i) for i in range((END - START).days + 1)
+                                 if (START + dt.timedelta(days=i)).weekday() < 5})
+
+    def wrap(rec: str, text_record: bool):
+        if len(rec) <= 80:
+            return [rec]
+        if text_record:                               # only the free-text field may be split
+            return [rec[:80]] + ["88," + rec[80 + k:80 + k + 77] for k in range(0, len(rec) - 80, 77)]
+        fields, out, cur = rec.rstrip("/").split(","), [], ""
+        for f in fields:
+            piece = (cur + "," + f) if cur else f
+            if len(piece) > 78 and cur:
+                out.append(cur + "/")
+                cur = "88," + f
+            else:
+                cur = piece
+        return out + [cur + "/"]
+
+    n_files = 0
+    for d in days:
+        created = d + dt.timedelta(days=1)
+        while created.weekday() >= 5:
+            created += dt.timedelta(days=1)
+        group, group_total = [f"02,UCGTREAS,999999999,1,{d:%y%m%d},2400,USD,2/"], 0
+        for ent in BANK_ACCOUNTS:
+            rows = by_day[d].get(ent, [])
+            o = bal[ent]
+            cr = sum((r[2] for r in rows if r[2] > 0), ZERO)
+            db = -sum((r[2] for r in rows if r[2] < 0), ZERO)
+            c = o + cr - db
+            bal[ent] = c
+            amounts = [int(o * 100), int(c * 100), int(cr * 100), int(db * 100)]
+            acct = [*wrap(f"03,{BANK_ACCOUNTS[ent]},USD,010,{amounts[0]},,,015,{amounts[1]},,,040,{amounts[0]},,,045,{amounts[1]},,,"
+                          f"100,{amounts[2]},{sum(1 for r in rows if r[2] > 0)},,400,{amounts[3]},{sum(1 for r in rows if r[2] < 0)},/", False)]
+            total = 2 * amounts[0] + 2 * amounts[1] + amounts[2] + amounts[3]
+            for day_, desc, amt, ref in rows:
+                code, funds, cust, text = _bai2_detail(desc, amt, ref, ent, rng)
+                if funds[1] == "V":
+                    funds[2], funds[3] = f"{d:%y%m%d}", "0800"
+                acct += wrap(f"16,{code},{','.join(funds)},{ref},{cust}," + (text or "/"), True)
+                total += int(funds[0])
+            acct.append(f"49,{total},{len(acct) + 1}/")
+            group += acct
+            group_total += total
+        group.append(f"98,{group_total},{len(BANK_ACCOUNTS)},{len(group) + 1}/")
+        for suffix, fid, hhmm in ([("", "01", "0600")] + ([("_resend", "02", "0915")] if d == dt.date(2026, 2, 17) else [])):
+            recs = [f"01,999999999,UCGTREAS,{created:%y%m%d},{hhmm},{d:%y%m%d}{fid},,,2/"] + group
+            recs.append(f"99,{group_total},1,{len(recs) + 1}/")
+            (folder / f"bai2_{d:%Y%m%d}{suffix}.txt").write_text("\n".join(recs) + "\n")
+            n_files += 1
+    return n_files
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--recon-data", required=True, help="recon-engine/data/healthcare")
@@ -413,6 +504,7 @@ def main():
                 bal += amt
                 w.writerow([d.strftime("%m/%d/%Y"), desc, f"{-amt:.2f}" if amt < 0 else "", f"{amt:.2f}" if amt > 0 else "", f"{bal:.2f}", ref])
         bank_rows += len(rows)
+    bai2_files = write_bai2(out / "bank_bai2", bank, opening_bank, rng)
 
     # ---- write the QuickBooks-style exports ----------------------------------------------------------
     for ent, rows in gl.items():
@@ -501,7 +593,7 @@ def main():
     write("budget_fy2026.csv", budget)
     (out / "answer_key.json").write_text(json.dumps(key, indent=2) + "\n")
     print(f"GL rows: {sum(len(v) for v in gl.values()):,} across {len(gl)} entities; payroll rows {len(payroll):,}; "
-          f"AP bills {len(bills):,}; bank rows {bank_rows:,}; budget rows {len(budget):,}; injected {len(key['injected'])} problems -> {out}")
+          f"AP bills {len(bills):,}; bank rows {bank_rows:,} (+{bai2_files} BAI2 day files); budget rows {len(budget):,}; injected {len(key['injected'])} problems -> {out}")
 
 
 if __name__ == "__main__":
