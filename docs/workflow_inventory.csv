@@ -1,5 +1,6 @@
 workflow_id,name,cadence,inputs,outputs,module,automation_level,human_step
 FA-03,GL to subledger tie-outs,monthly,GL; billing charges; payroll register; AP bills,ops.exceptions,controls.py,A3 flag and route,book corrections
+FA-04,Bank reconciliation,monthly,GL cash; bank statement exports,marts.bank_rec; marts.bank_rec_items,bankrec.py,A3 match and prove,book adjustments; chase old items
 FA-05,Budget vs actual and flux,monthly,GL; budget; mapping,marts.bva; marts.flux,sql/30_marts.sql,A3,explain causes beyond drivers
 FA-08,Revenue by payer and leakage,monthly,recon breaks; budget drivers; payer visits,revenue bridge; payer leakage,bridge.py,A3,reserve decision; payer escalation
 FA-11,Rolling forecast and scenarios,monthly,actuals; drivers,ops.forecast_versions,forecast.py,A2 draft for approval,assumptions; approval

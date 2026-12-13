@@ -11,4 +11,5 @@
 - **Payroll.** The pay cycle is biweekly, so three months have three pay dates. The register holds employee names and bank last-4, which must be masked.
 - **Mapping.** Version 2 was decided in February but is effective from July. The restatement must be shown, not absorbed silently.
 - **Intercompany.** The management fee is booked monthly and settled the following month. February was booked $5,000 short on the Management Co side.
+- **Bank.** One operating account per entity, CSV export with a running balance. EFTs carry the trace number, checks the check number, payroll and transfers their batch id. Branch deposits and bank fees carry nothing to match on but amount and date. Payroll books one line per clinic; the provider pulls one debit per entity.
 - **Budget.** Driver-based (visits x net revenue per visit by payer). Summit's rate is budgeted 5% higher from April.

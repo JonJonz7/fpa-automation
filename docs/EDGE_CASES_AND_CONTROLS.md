@@ -18,4 +18,5 @@ Other edge cases the build handles:
 - **Intercompany.** The management fee is eliminated in consolidated views. Monthly cash settlement is booked on both sides.
 - **Months with three paydays.** Payroll is forecast per pay run, not per month.
 - **Quarterly insurance premiums.** Insurance is forecast from a trailing 12-month average, not a 3-month one.
+- **Bank rec matching.** Reference first (EFT trace, check number, payroll run, transfer id), summed on both sides so one payroll debit matches the six clinic lines it pays; then amount within 10 days for deposits with no reference. Every month end must prove: book balance minus bank balance equals the listed items exactly.
 - **MAPE is not used.** It blows up when an actual is near zero.

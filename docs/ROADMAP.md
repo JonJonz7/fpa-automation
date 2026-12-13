@@ -1,6 +1,6 @@
 # Roadmap
 
-1. Bank reconciliation control: GL cash vs. bank statement, reusing the reconciliation engine's matcher.
+1. BAI2 and camt.053 bank statement adapters (today: CSV export).
 2. Adapters for NetSuite saved-search CSV and the Xero General Ledger Detail export.
 3. Seasonal forecast once two fiscal years exist (same month last year x trend), with a backtest against the current method.
 4. Flux commentary per entity, with the drill-through rows attached.

@@ -4,7 +4,7 @@ A month-end FP&A cycle for a fictional urgent-care group: four clinic entities p
 
 It reads the output contract of the companion [reconciliation engine](../recon-engine). That gives it two things the general ledger does not have: what payers actually denied, underpaid and left unpaid, and how many days each payer takes to pay.
 
-## What one run does (`make demo`, about 6 seconds on an Intel Mac with 8 GB of RAM)
+## What one run does (`make demo`, about 11 seconds on an Intel Mac with 8 GB of RAM)
 
 | Step | Input | Output |
 |---|---|---|
@@ -15,18 +15,20 @@ It reads the output contract of the companion [reconciliation engine](../recon-e
 | Forecast | Drivers from trailing actuals | Immutable versions, scenarios, a 5x5 sensitivity table and accuracy (WAPE, MAE, bias) |
 | Cash | The payment-lag contract, open AP, payroll calendar | 13-week cash forecast |
 | Commentary | The facts above | Templated sentences. A number guard drops any sentence containing a figure that is not in the facts. |
+| Bank rec | 5 bank statement exports (5,552 lines) | Every entity and month end proved to zero; items needing action routed |
 | Pack | All of the above | `out/management_pack_2026-06.xlsx`. Variances are live formulas. A Sources sheet carries file hashes. Bank fields are masked by role. |
 
 ## Results on the synthetic company (33,118 GL rows, FY2026)
 
-- All 7 planted problems were found, with nothing raised that was not planted:
+- All 12 planted problems were found, with nothing raised that was not planted:
   - a missing charge batch;
   - an intercompany difference;
   - a duplicate bill;
   - an unbalanced import;
   - a journal entered after close;
   - an unverified vendor bank change;
-  - a retroactive mapping change.
+  - a retroactive mapping change;
+  - five bank problems: an unbooked bank fee, an unrecorded returned check, a deposit that never reached the bank, a check keyed with two digits swapped ($36, flagged as a likely transposition) and a check outstanding 120 days.
 - The answer key was written by the same author as the generator, so this shows the controls work as designed. It does not show they would catch problems nobody thought to plant.
 - Net revenue was $26.06M against a $23.65M budget. Volume explains $1.40M of the gap and rate and other $1.02M.
 - The reconciliation engine measured $1.51M of leakage against a $1.66M flat 6% reserve. That is a reserve question for the Controller, with numbers behind it.
@@ -40,7 +42,7 @@ It reads the output contract of the companion [reconciliation engine](../recon-e
 ```
 make data     # generate the company's books (needs the reconciliation engine's healthcare data)
 make close    # full cycle and Excel pack
-make test     # 20 tests
+make test     # 27 tests
 make demo     # clean, generate, close; self-approval refused; second-person approval; audit-chain check
 ```
 
