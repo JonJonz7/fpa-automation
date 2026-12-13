@@ -30,6 +30,7 @@ It reads the output contract of the companion [reconciliation engine](../recon-e
   - a journal entered after close;
   - an unverified vendor bank change;
   - a retroactive mapping change;
+  - three AP control-account breaks that follow from those (an accrual and an import posted straight to AP control, the $36 keyed check), found by the AP tie-out with their causes named;
   - five bank problems: an unbooked bank fee, an unrecorded returned check, a deposit that never reached the bank, a check keyed with two digits swapped ($36, flagged as a likely transposition) and a check outstanding 120 days.
 - The answer key was written by the same author as the generator, so this shows the controls work as designed. It does not show they would catch problems nobody thought to plant.
 - Net revenue was $26.06M against a $23.65M budget. Volume explains $1.40M of the gap and rate and other $1.02M.
@@ -44,10 +45,10 @@ It reads the output contract of the companion [reconciliation engine](../recon-e
 ```
 make data     # generate the company's books (needs the reconciliation engine's healthcare data)
 make close    # full cycle and Excel pack
-make test     # 45 tests
-make demo     # clean, generate, close; self-approval refused; second-person approval; audit-chain check
+make test     # 56 tests (about 2.5 minutes; one test regenerates the whole dataset twice)
+make demo     # clean, generate, close, lock the budget, review and approval refusals then sign-off, drill, run history, audit check
 ```
 
-The design is in [docs/](docs/). Start with [docs/WORKFLOWS.md](docs/WORKFLOWS.md).
+The design is in [docs/](docs/): WORKFLOWS (specs), EDGE_CASES_AND_CONTROLS, control_matrix.csv, workflow_inventory.csv, SECURITY, DEMO_RUNBOOK, ARCHITECTURE, DISCOVERY_REPORT, ROADMAP. Limits are in [GAPS.md](GAPS.md).
 
 All data is synthetic. No language model is called at any point.

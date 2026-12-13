@@ -8,7 +8,8 @@ raw.*        append-only, one load per distinct SHA-256, raw.manifest
 stg.*        typed, latest load per file, sign convention set once (4xxx credit-normal, else debit-normal)
 int.*        effective-dated mapping (version chosen in config), clinic visits
 marts.*      trial_balance, pnl, bva, pnl_consolidated (intercompany eliminated), kpis_monthly, flux, payer_leakage
-ops.*        exceptions, forecast_versions, approvals, audit (hash chain), runs
+ops.*        exceptions, forecast_versions, approvals (preparer/reviewer/approver), audit (hash chain), run_history,
+             lineage, load_issues, budget_lock, allocation_issues
 ```
 
 - **Stack.** DuckDB (one file), Python 3.11, openpyxl. SQL lives in plain `.sql` files run in name order. dbt is not needed at this size.
