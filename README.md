@@ -1,8 +1,8 @@
 # FP&A automation for a multi-clinic group
 
-**A month-end finance close that runs in seconds: it ties the books out, reconciles the bank, explains the budget variance, forecasts cash, and writes commentary in which every number is checked and every figure traces to the ledger line it came from.** It is built on synthetic data for a fictional 20-clinic urgent-care group.
+**A month-end finance close that runs in under a minute: it ties the books out, reconciles the bank, explains the budget variance, forecasts cash, and writes commentary in which every number is checked and every figure traces to the ledger line it came from.** It is built on synthetic data for a fictional 20-clinic urgent-care group.
 
-> **In plain English.** A company keeps its money records in many places: the main books, the bank, payroll, bills from suppliers, and the patient billing system. Every month someone has to check that all of these agree, find what is wrong, and explain to the bosses how the month went compared with the plan. That often takes a finance team days of work. This project does the checking and the math automatically, in about ten seconds. It points to every problem it finds and says who should fix it. People still decide what to do. More in [PLAIN_ENGLISH.md](PLAIN_ENGLISH.md).
+> **In plain English.** A company keeps its money records in many places: the main books, the bank, payroll, bills from suppliers, and the patient billing system. Every month someone has to check that all of these agree, find what is wrong, and explain to the bosses how the month went compared with the plan. That often takes a finance team days of work. This project does the checking and the math automatically, in under a minute. It points to every problem it finds and says who should fix it. People still decide what to do. More in [PLAIN_ENGLISH.md](PLAIN_ENGLISH.md).
 
 ### Headline results (synthetic data with planted problems)
 
@@ -46,7 +46,7 @@ cd recon-engine && make data run && cd ../fpa-automation
 make demo        # generate the books, close the month, sign-offs, drill, audit check
 ```
 
-## What one run does (`make demo`, about 11 seconds on an Intel Mac with 8 GB of RAM)
+## What one run does (`make demo`, under a minute on an Intel Mac with 8 GB of RAM)
 
 | Step | Input | Output |
 |---|---|---|

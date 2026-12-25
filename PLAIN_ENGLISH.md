@@ -14,7 +14,7 @@ Imagine a group of 20 doctor's offices owned by one company. Every day patients 
 
 Once a month, someone has to check that all these places **agree with each other**. Then they explain to the bosses how the month went compared with **the plan** (the "budget"). That is a lot of careful, boring checking. Mistakes hide in it.
 
-**This project does all of that checking and math by itself, in about ten seconds.** When it finds a problem, it says what it is, where it is, and who should fix it. It never fixes anything by itself. A person always decides.
+**This project does all of that checking and math by itself, in under a minute.** When it finds a problem, it says what it is, where it is, and who should fix it. It never fixes anything by itself. A person always decides.
 
 ## The parts
 
