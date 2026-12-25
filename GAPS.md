@@ -8,4 +8,4 @@
 6. **One source system.** The adapters cover the QuickBooks Online report export only. NetSuite and Xero exports need their own adapters. The staging contract stays the same.
 7. **Bank feed format.** BAI2 (version 2, prior-day), camt.053 (any schema version) and CSV exports are read; intraday files (BAI2 current-day, camt.052) are not. Bank-specific codes (BAI 900s, unmapped ISO domain codes) are refused or labeled generically rather than guessed. Deposits with no reference match on amount and date only, so two same-amount deposits a few days apart could pair wrongly. The month-end proof would still tie, but the item list could name the wrong deposit.
 8. **Unmeasured time saved.** No person has timed a manual close against this one, so no time-saved figure is claimed.
-9. **Learning-map sources.** The accounting, COSO and model-risk references in `CFI_LEARNING_MAP.md` are marked UNVERIFIED or QUALIFIED REVIEW NEEDED. No authoritative text was retrieved, and no compliance is claimed.
+9. **No compliance is claimed.** The controls follow common accounting practice; no auditor has reviewed them.

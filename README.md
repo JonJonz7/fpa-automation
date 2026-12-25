@@ -40,8 +40,9 @@ The companion [reconciliation engine](https://github.com/JonJonz7/recon-engine) 
 
 ```
 git clone https://github.com/JonJonz7/recon-engine && git clone https://github.com/JonJonz7/fpa-automation
+python3 -m venv .venv && source .venv/bin/activate      # Python 3.11 or newer
+pip install duckdb pyyaml openpyxl pandas pydantic pytest
 cd recon-engine && make data run && cd ../fpa-automation
-pip install duckdb pyyaml openpyxl pandas
 make demo        # generate the books, close the month, sign-offs, drill, audit check
 ```
 
